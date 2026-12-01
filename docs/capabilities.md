@@ -31,6 +31,9 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 - 分析原语可在代码内调用：`measure(part)`、`find_holes(part)`、`clearance(a, b)`
 - 面选择器：`select_faces(part, kind="cylinder", radius=4)`
 - 面编辑：`translate_faces()`、`offset_faces()`、`split_face_chord()`
+- 几何 helper：`spur_gear()`（标准渐开线直齿轮，无需自行推导齿廓）、
+  `safe_fuse()`/`safe_cut()`（抗重合规避布尔，失败时给出修复建议）、
+  `clean_shape()`（修复布尔结果：ShapeFix + 同域合并）
 - 错误自动分类并附带修复建议
 
 ### execute_file(path)
@@ -73,6 +76,8 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 | `-` / `cut()` | 减去 |
 | `&` / `intersect()` | 交集 |
 | `Mode.SUBTRACT` | 在 BuildPart 中减去 |
+| `safe_fuse(a, *others)` | 抗重合面合并：模糊容差 + 校验，掉体时抛错并给出修复建议 |
+| `safe_cut(a, *tools)` | 抗重合面减去：同上（`cut()` 本身不暴露容差） |
 
 ### 草图与拉伸
 

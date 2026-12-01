@@ -41,6 +41,15 @@
   only). The flags have no effect on stdio. Pinned by
   `tests/test_transport_security_cli.py`; documented in `README.md`.
 
+- Geometry-authoring helpers inside `execute()` (#366 pattern, no new MCP
+  tool): `spur_gear()` builds a standard involute spur gear without the caller
+  re-deriving the tooth profile (correct winding, root/tip arcs, whole-tooth
+  `toothless=(start, end)` sector that keeps the rim intact); `safe_fuse()` /
+  `safe_cut()` are fuzz-tolerant booleans that raise an actionable error when a
+  coincident face silently drops a body; `clean_shape()` heals a boolean result
+  (ShapeFix + same-domain unification). Pinned by
+  `tests/test_geometry_helpers.py`.
+
 ### Fixed
 
 - Warn when an execute variable diverges from its registered geometry; preserve

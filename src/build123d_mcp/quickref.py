@@ -407,8 +407,36 @@ show(result, "constrained_arc")""",
 - Face edits return a new gated Solid, preserve the input, and refuse unsupported neighbours/topology changes/self-intersections
 - These helpers do not register/show/bank; check diff_step then show() explicitly
 - get_object/select_faces/translate_faces/offset_faces/split_face_chord are injected helpers; no import required
+- spur_gear/safe_fuse/safe_cut/clean_shape are injected helpers too; prefer safe_fuse/safe_cut over + / - when operands may share a face (a coincident face can silently drop a body)
 - named_face(shape, "top") returns the highest-Z face; also: bottom/front/back/left/right
 - find_edges(shape, geom="circle", radius=4.25, at_z=10.2) filters edges for fillet/chamfer; prints count + radii + Z levels""",
+    ),
+    Section(
+        label="gear",
+        text="""\
+## Spur gear — standard involute gear in one call (injected helper; no import)
+# Use for: gears without re-deriving the involute maths. Axis = +Z, z = 0..thickness.
+# addendum/dedendum default to 1*module / 1.25*module. toothless=(start_deg, end_deg)
+# removes the teeth in that (wrap-aware) sector, e.g. a crank-gear's toothless arc.
+from build123d import *
+gear = spur_gear(module=3, teeth=30, thickness=12)
+gear = gear - Cylinder(6, 20)          # add a bore
+show(gear, "gear")""",
+    ),
+    Section(
+        label="safe_boolean",
+        text="""\
+## Coincident-face-safe booleans — safe_fuse / safe_cut / clean_shape
+# Use INSTEAD OF + / - when the operands may share a face: a fuzzy boolean plus a
+# validity check that raises (with a concrete fix) when a body is silently dropped
+# or the result is non-manifold. clean_shape() heals an existing result (fixes an
+# invalid B-rep and merges faces split by earlier booleans). All three are injected
+# helpers — no import needed.
+from build123d import *
+hub = safe_fuse(Box(60, 60, 10), Box(30, 30, 30).moved(Pos(0, 0, 10)))
+hub = safe_cut(hub, Cylinder(8, 60).moved(Pos(0, 0, -20)))
+result = clean_shape(hub)
+show(result, "hub")""",
     ),
     Section(
         text="""\

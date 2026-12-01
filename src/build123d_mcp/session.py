@@ -45,6 +45,13 @@ _INJECTED = frozenset(
         "find_countersinks",
         "find_hole_patterns",
         "align_check",
+        # Geometry-authoring / boolean-hygiene helpers: construction shortcuts so an
+        # agent need not re-derive involute maths (spur_gear) or trip the
+        # coincident-face trap the kernel otherwise hides (safe_fuse/safe_cut/clean_shape).
+        "spur_gear",
+        "safe_fuse",
+        "safe_cut",
+        "clean_shape",
     }
 )
 
@@ -730,6 +737,83 @@ class Session:
             return result
 
         self.namespace["align_check"] = align_check
+
+        # --- Geometry-authoring / boolean-hygiene helpers -------------------- #
+        # In-`execute()` construction shortcuts and boolean hygiene (issue #366
+        # pattern): composition over results, and no new MCP tool surface.
+
+        def spur_gear(
+            module: float,
+            teeth: int,
+            thickness: float,
+            pressure_angle: float = 20.0,
+            addendum: float | None = None,
+            dedendum: float | None = None,
+            samples: int = 3,
+            toothless: tuple[float, float] | None = None,
+        ):
+            """Standard involute spur gear as a Solid — no need to re-derive the
+            maths. Axis = +Z, z = 0 .. thickness.
+
+            module: gear module (mm). teeth: tooth count. pressure_angle: degrees.
+            addendum/dedendum default to 1·module and 1.25·module. samples:
+            involute samples per flank (higher = smoother, slower; 3 is fine).
+            toothless: optional (start_deg, end_deg) sector to delete teeth from,
+            wrap-aware (e.g. (330, 30) → a 60° gap centred on 0°)."""
+            from build123d_mcp.geometry_helpers import involute_spur_gear
+
+            shape = involute_spur_gear(
+                module=module,
+                teeth=int(teeth),
+                thickness=thickness,
+                pressure_angle=pressure_angle,
+                addendum=addendum,
+                dedendum=dedendum,
+                samples=int(samples),
+                toothless=toothless,
+            )
+            try:
+                print(
+                    f"spur_gear: {int(teeth)} teeth, module={module}, "
+                    f"volume={shape.volume:.4g} mm³, faces={len(shape.faces())}"
+                )
+            except Exception:
+                print("spur_gear: built")
+            return shape
+
+        self.namespace["spur_gear"] = spur_gear
+
+        def safe_fuse(base: Any, *others: Any, tol: float = 1e-4, heal: bool = True):
+            """Fuse shapes with a fuzzy tolerance, then heal and validate the
+            result. Use instead of `+` when operands may share a face. Returns a
+            single healed shape; raises ValueError (with a fix) when a body is
+            silently dropped or the result is non-manifold."""
+            from build123d_mcp.geometry_helpers import safe_fuse as _impl
+
+            return _impl(base, *others, tol=tol, heal=heal)
+
+        self.namespace["safe_fuse"] = safe_fuse
+
+        def safe_cut(base: Any, *tools: Any, tol: float = 1e-4, heal: bool = True):
+            """Cut tools from base with a fuzzy tolerance, then heal and validate.
+            Use instead of `-` when faces coincide. Returns a single healed shape;
+            raises ValueError (with a fix) on the coincident-face failure mode."""
+            from build123d_mcp.geometry_helpers import safe_cut as _impl
+
+            return _impl(base, *tools, tol=tol, heal=heal)
+
+        self.namespace["safe_cut"] = safe_cut
+
+        def clean_shape(shape: Any, fix: bool = True):
+            """Return a healed copy of a boolean result: ShapeFix (when invalid) +
+            same-domain unification (merges faces split by earlier booleans and
+            drops the redundant internal edges overlap-fusing leaves behind). The
+            input shape is not modified."""
+            from build123d_mcp.geometry_helpers import clean_shape as _impl
+
+            return _impl(shape, fix=fix)
+
+        self.namespace["clean_shape"] = clean_shape
 
     def _shape_summary(self, shape) -> dict | None:
         """Pull volume/bbox/topology from a shape; None if anything errors."""

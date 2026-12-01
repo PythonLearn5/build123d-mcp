@@ -8,3 +8,5 @@ build/
 .venv/
 /demo_output/
 /.idea/
+/.trae/
+/docs/prompt/
