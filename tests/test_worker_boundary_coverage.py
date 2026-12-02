@@ -176,6 +176,17 @@ def _find_countersinks(ws, tmp_path):
     assert "error" not in r and r["countersinks"] == []
 
 
+def _find_teeth(ws, tmp_path):
+    # Seed a gear in the worker (the unit box has no teeth); a non-error reply
+    # with the right count proves the worker's geometry was consulted.
+    ws.execute(
+        "from build123d import *\n"
+        "show(spur_gear(module=4, teeth=24, thickness=10), 'gear')\n"
+    )
+    r = json.loads(ws.find_teeth("gear"))
+    assert "error" not in r and r["teeth"] == 24
+
+
 def _find_hole_patterns(ws, tmp_path):
     r = json.loads(ws.find_hole_patterns("a"))
     assert "error" not in r and r["patterns"] == []
@@ -333,6 +344,7 @@ SESSION_STATEFUL_TOOLS = {
     "find_bosses": _find_bosses,
     "find_bored_bosses": _find_bored_bosses,
     "find_countersinks": _find_countersinks,
+    "find_teeth": _find_teeth,
     "find_hole_patterns": _find_hole_patterns,
     "inspect_features": _inspect_features,
     "diff_step": _diff_step,

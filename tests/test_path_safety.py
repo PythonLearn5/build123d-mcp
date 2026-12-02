@@ -220,3 +220,54 @@ def test_lint_drawing_svg_path_outside_roots_rejected(session):
 def test_lint_drawing_svg_path_tmp_allowed(session, tmp_path):
     result = json.loads(lint_drawing(session, svg_path=_write_valid_svg(tmp_path)))
     assert "violations" in result
+
+
+# ===========================================================================
+# BUILD123D_ALLOWED_ROOTS — operator override adds extra read/write roots
+# ===========================================================================
+
+_OUTSIDE_DIR = os.path.dirname(os.path.realpath(_OUTSIDE_ROOT_PATH))
+
+
+def test_env_allowed_roots_grants_write_outside_default_roots(monkeypatch):
+    from build123d_mcp.tools._paths import safe_output_path
+
+    monkeypatch.delenv("BUILD123D_ALLOWED_ROOTS", raising=False)
+    target = os.path.join(_OUTSIDE_DIR, "out.step")
+    with pytest.raises(ValueError, match="outside the allowed write roots"):
+        safe_output_path(target)
+    monkeypatch.setenv("BUILD123D_ALLOWED_ROOTS", _OUTSIDE_DIR)
+    resolved = safe_output_path(target)
+    assert resolved.startswith(os.path.realpath(_OUTSIDE_DIR) + os.sep)
+
+
+def test_env_allowed_roots_grants_read_outside_default_roots(monkeypatch):
+    from build123d_mcp.tools._paths import safe_input_path
+
+    monkeypatch.delenv("BUILD123D_ALLOWED_ROOTS", raising=False)
+    target = os.path.join(_OUTSIDE_DIR, "in.step")
+    with pytest.raises(ValueError, match="outside the allowed read roots"):
+        safe_input_path(target)
+    monkeypatch.setenv("BUILD123D_ALLOWED_ROOTS", _OUTSIDE_DIR)
+    assert safe_input_path(target) == os.path.realpath(target)
+
+
+def test_env_allowed_roots_accepts_multiple_and_ignores_blanks(tmp_path, monkeypatch):
+    from build123d_mcp.tools._paths import safe_output_path
+
+    extra = tmp_path / "ws"
+    extra.mkdir()
+    value = os.pathsep.join(["", "  ", str(extra), ""])  # blanks must be dropped
+    monkeypatch.setenv("BUILD123D_ALLOWED_ROOTS", value)
+    resolved = safe_output_path(str(extra / "out.py"))
+    assert resolved == os.path.realpath(str(extra / "out.py"))
+
+
+def test_env_allowed_roots_does_not_widen_to_siblings(monkeypatch):
+    # A granted root must not leak access to a sibling path.
+    from build123d_mcp.tools._paths import safe_output_path
+
+    monkeypatch.setenv("BUILD123D_ALLOWED_ROOTS", _OUTSIDE_DIR)
+    sibling = os.path.realpath(_OUTSIDE_DIR + "_sibling") + os.sep + "x.step"
+    with pytest.raises(ValueError, match="outside the allowed write roots"):
+        safe_output_path(sibling)

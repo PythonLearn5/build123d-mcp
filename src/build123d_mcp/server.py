@@ -1081,6 +1081,12 @@ def find_countersinks(object_name: str = "") -> str:
 
 
 @mcp.tool(annotations=_READ_ONLY)
+def find_teeth(object_name: str = "", axis: str = "Z") -> str:
+    """Recognise a spur gear's teeth on a session object (defaults to current shape) — count teeth and read the tip/pitch/root radii without eyeballing a render. Teeth are counted from the vertices at the addendum radius (the gear's tooth tips), so a toothless sector shows as a gap wider than one pitch. axis: the gear's rotational axis (X, Y or Z, default Z). Returns JSON: {teeth (total), present_teeth, tip_radius, root_radius, pitch_radius, module, toothless: {start_deg, end_deg, center_deg, span_deg, missing_teeth}|null}. Assumes the gear rim is the outermost feature about axis; a smooth round part returns an error rather than a tooth count."""
+    return _resolve_session().find_teeth(object_name, axis)
+
+
+@mcp.tool(annotations=_READ_ONLY)
 def inspect_features(
     target: str = "", families: str = "", feature_ids: str = "", max_features: int = 50
 ) -> str:
@@ -1183,7 +1189,7 @@ BUILD123D-MCP WORKFLOW GUIDE
    Numbers are unambiguous; renders can look correct even when the geometry is wrong.
    Recommended order: execute → measure → render_view (if you need to see it).
    Compose in code: measure/clearance/cross_sections/find_holes/find_bosses/
-   find_bored_bosses/find_countersinks/find_hole_patterns/align_check are Python helpers callable INSIDE execute() and
+   find_bored_bosses/find_countersinks/find_hole_patterns/find_teeth/align_check are Python helpers callable INSIDE execute() and
    return real objects — measure(part)["volume"], [h for h in find_holes(part) if
    h.location[0] < 5] — so filter/compute in code instead of copying numbers out of a
    JSON tool result. For standalone MCP fit/alignment/shape/snapshot comparisons,

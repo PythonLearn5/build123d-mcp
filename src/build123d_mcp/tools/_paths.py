@@ -5,6 +5,11 @@ Allowed roots (identical for reads and writes):
   - `tempfile.gettempdir()` (`$TMPDIR` on macOS, `/tmp` on most Linux)
   - `/tmp` itself when present (covers Linux installs where `gettempdir()`
     returns something else, and macOS where `/tmp` is a symlink to `/private/tmp`)
+  - any extra roots listed in ``BUILD123D_ALLOWED_ROOTS`` (os.pathsep-separated)
+
+The env override lets a deployment grant read/write access to a project
+workspace outside the server's `cwd` (e.g. an agent editing a repo while the
+server runs from a home dir) without copying files through the temp dir.
 
 Validation runs after `os.path.realpath()`, so symlink escapes and `..`
 traversal are rejected naturally rather than relying on textual checks.
@@ -31,6 +36,16 @@ def _allowed_roots() -> list[str]:
         slash_tmp = os.path.realpath("/tmp")
         if slash_tmp not in roots:
             roots.append(slash_tmp)
+    # Operator-configured extra roots (BUILD123D_ALLOWED_ROOTS, os.pathsep-
+    # separated). Read at call time so the override is honoured per process and
+    # tests can set it with monkeypatch.setenv.
+    for entry in os.environ.get("BUILD123D_ALLOWED_ROOTS", "").split(os.pathsep):
+        entry = entry.strip()
+        if not entry:
+            continue
+        resolved = os.path.realpath(entry)
+        if resolved not in roots:
+            roots.append(resolved)
     pinned = _root_var.get()
     if pinned:
         pinned = os.path.realpath(pinned)

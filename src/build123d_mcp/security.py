@@ -10,9 +10,10 @@ Timeout is enforced by the caller via SIGALRM (Session) or by killing the
 worker process (WorkerSession).
 
 This is not a complete sandbox. The AST check blocks the most common
-subclass-traversal escape paths (dunder attribute access, getattr/vars/dir)
-but ctypes, C extensions, and build123d internals are not further restricted.
-The goal is to raise the bar against realistic prompt-injection payloads.
+subclass-traversal escape paths (dunder attribute access, and a literal dunder
+name passed to getattr) but ctypes, C extensions, and build123d internals are
+not further restricted. The goal is to raise the bar against realistic
+prompt-injection payloads.
 """
 
 import ast
@@ -330,12 +331,14 @@ _BLOCKED_BUILTINS = frozenset(
         "open",
         "breakpoint",
         "input",
-        # getattr/vars can bypass the dunder-attribute AST block via string arguments
-        # (e.g. getattr(obj, '__class__')). dir() is safe: it only enumerates names already
-        # in scope; dunder attribute *access* is still blocked at the AST level.
-        # hasattr is permitted: it returns only a bool and cannot *return* an object,
-        # so it can't be used to reach __class__/__subclasses__ (issue #265).
-        "getattr",
+        # vars exposes the live namespace/dunder dicts. dir() is safe: it only
+        # enumerates names already in scope; dunder attribute *access* is still
+        # blocked at the AST level. hasattr is permitted (bool-only, cannot
+        # *return* an object, issue #265). getattr is permitted for read-only
+        # attribute probing (issue: sandbox friction) — a *literal* dunder name
+        # is still rejected by the AST layer, so getattr(obj, '__class__') with
+        # a non-dunder name works while getattr(obj, '__subclasses__') stays
+        # blocked. A dynamically built dunder name is an accepted known limit.
         "vars",
     }
 )
@@ -355,9 +358,9 @@ _BLOCKED_CALL_NAMES = frozenset(
         "open",
         "breakpoint",
         "input",
-        # Same rationale as _BLOCKED_BUILTINS: getattr/vars bypass the dunder check
-        # via string arguments. dir() and hasattr (bool-only, issue #265) allowed.
-        "getattr",
+        # vars bypasses the dunder check via string arguments. dir() is allowed,
+        # and getattr is allowed for read-only probing — its literal dunder-name
+        # argument is checked separately in check_ast (_check_getattr_name).
         "vars",
     }
 )
@@ -366,6 +369,33 @@ _BLOCKED_CALL_NAMES = frozenset(
 # ---------------------------------------------------------------------------
 # Layer 1: AST inspection
 # ---------------------------------------------------------------------------
+
+
+def _check_getattr_name(call: ast.Call) -> None:
+    """Reject getattr(obj, '<dunder>') for a *literal* disallowed dunder name.
+
+    getattr is allowed for read-only probing, but a constant string name can
+    sidestep the AST dunder-attribute block (``getattr(obj, '__subclasses__')``).
+    A non-constant name cannot be checked statically and is an accepted limit.
+    """
+    name_node: ast.expr | None = None
+    if len(call.args) >= 2:
+        name_node = call.args[1]
+    else:
+        for kw in call.keywords:
+            if kw.arg == "name":
+                name_node = kw.value
+    if (
+        isinstance(name_node, ast.Constant)
+        and isinstance(name_node.value, str)
+        and name_node.value.startswith("__")
+        and name_node.value.endswith("__")
+        and name_node.value not in _ALLOWED_DUNDER_ATTRS
+    ):
+        raise ValueError(
+            f"Access to dunder attribute '{name_node.value}' via getattr is not allowed. "
+            f"Read-only inspection dunders allowed: {sorted(_ALLOWED_DUNDER_ATTRS)}"
+        )
 
 
 def check_ast(code: str) -> None:
@@ -392,8 +422,11 @@ def check_ast(code: str) -> None:
             if not ALLOW_ALL_IMPORTS and node.module:
                 _check_module(node.module)
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id in _BLOCKED_CALL_NAMES:
-                raise ValueError(f"Call to '{node.func.id}' is not allowed.")
+            if isinstance(node.func, ast.Name):
+                if node.func.id in _BLOCKED_CALL_NAMES:
+                    raise ValueError(f"Call to '{node.func.id}' is not allowed.")
+                if node.func.id == "getattr":
+                    _check_getattr_name(node)
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("__") and node.attr.endswith("__"):
                 if node.attr not in _ALLOWED_DUNDER_ATTRS:

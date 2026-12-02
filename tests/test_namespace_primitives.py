@@ -118,6 +118,34 @@ def test_find_hole_patterns_primitive(session):
     assert session.namespace["n"] >= 1
 
 
+def test_find_teeth_primitive_returns_composable_dict(session):
+    session.execute("g = spur_gear(module=4, teeth=24, thickness=10)")
+    session.execute("t = find_teeth(g)\nn = t['teeth']\ntip = t['tip_radius']")
+    assert session.namespace["n"] == 24
+    assert session.namespace["tip"] == 52.0  # r_p + module = 48 + 4
+    # a toothless sector is visible without inspecting the model
+    session.execute(
+        "gt = spur_gear(module=4, teeth=24, thickness=10, toothless=(330, 60))\n"
+        "missing = find_teeth(gt)['toothless']['missing_teeth']"
+    )
+    assert session.namespace["missing"] == 7
+
+
+def test_find_teeth_primitive_rejects_non_gear(session):
+    out = session.execute("t = find_teeth(Box(10, 10, 10))")
+    assert "not a toothed part" in out
+
+
+def test_find_faces_primitive_selects_by_geometry_and_size(session):
+    session.execute("part = Box(20, 20, 20) - Cylinder(3, 25)")  # a Ø6 through hole
+    session.execute('n = len(find_faces(part, geom="cylinder", diameter=6))')
+    assert session.namespace["n"] == 1
+    session.execute('n2 = len(find_faces(part, geom="plane", at_z=10))')
+    assert session.namespace["n2"] == 1  # the top face
+    session.execute("faces = find_faces(part, geom='cylinder')\na = faces[0].area")
+    assert session.namespace["a"] > 0
+
+
 def test_align_check_primitive_returns_composable_delta(session):
     session.execute(
         "d = align_check(Box(10, 10, 10), Box(10, 10, 10).translate((0, 0, 5)), "
@@ -150,6 +178,12 @@ def test_primitives_work_via_real_worker_session():
         assert "DELTA -5.0" in ws.execute(
             "print('DELTA', align_check(Box(10, 10, 10), "
             "Box(10, 10, 10).translate((0, 0, 5)), mode='clearance')['delta'])"
+        )
+        assert "TEETH 24" in ws.execute(
+            "print('TEETH', find_teeth(spur_gear(module=4, teeth=24, thickness=10))['teeth'])"
+        )
+        assert "FCYL 1" in ws.execute(
+            "print('FCYL', len(find_faces(Box(20, 20, 20) - Cylinder(3, 25), geom='cylinder')))"
         )
     finally:
         ws._kill_worker()

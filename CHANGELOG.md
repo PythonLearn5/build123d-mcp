@@ -4,6 +4,20 @@
 
 ### Added
 
+- `find_teeth` recognises a spur gear on a session object: tooth count, tip/
+  pitch/root radii, module, and any toothless sector (start/end/centre angle,
+  span, missing teeth) — read from the vertices at the addendum radius, because
+  an `involute_spur_gear` tip is a sampled Polyline with no cylindrical face to
+  key on. Also injected as an `execute()` primitive that returns the dict
+  directly. `find_faces(shape, geom=, radius=/diameter=, at_z=, area=)` is the
+  face-level companion to `find_edges`, injected inside `execute()` (no new MCP
+  tool) for selecting a specific cylindrical/conical face by geometry and size.
+
+- Operator-configurable extra filesystem roots: `BUILD123D_ALLOWED_ROOTS`
+  (`os.pathsep`-separated) adds directories to the read/write allow-list, so a
+  workspace outside the server's cwd no longer needs the copy-in/copy-out dance
+  around `execute_file`/`export`. Read at call time (tests can set it per case).
+
 - `measure()` topology now reports `solids`, `through_openings` (genus) and
   `voids` for solid shapes, from B-rep Euler-Poincare counts with degenerate
   cone/pole edges excluded. On 7 CADGenBench outputs it matches the scorer's
@@ -52,6 +66,10 @@
 
 ### Fixed
 
+- The sandbox allows read-only `getattr()`, so `getattr(obj, "radius", None)` and
+  similar probing works in `execute()`; `hasattr()` and `dir()` stay allowed.
+  A literal dunder name passed to `getattr` (e.g. `getattr(x, "__subclasses__")`)
+  and `eval`/`exec`/`compile`/`open`/`vars` stay blocked.
 - Warn when an execute variable diverges from its registered geometry; preserve
   unrelated user variables during registration and report clean access text.
 - Reject mixed filters, empty descriptor lists and repeated live-face resolutions

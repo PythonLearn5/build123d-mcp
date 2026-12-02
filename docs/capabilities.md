@@ -28,8 +28,8 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 
 - 变量和形状跨调用持久保持（增量构建）
 - 支持 `show(shape, name)` 注册命名对象（装配体必需）
-- 分析原语可在代码内调用：`measure(part)`、`find_holes(part)`、`clearance(a, b)`
-- 面选择器：`select_faces(part, kind="cylinder", radius=4)`
+- 分析原语可在代码内调用：`measure(part)`、`find_holes(part)`、`find_teeth(part)`、`clearance(a, b)`
+- 面选择器：`select_faces(part, kind="cylinder", radius=4)`、`find_faces(part, geom="cylinder", diameter=8)`、`find_edges(part, geom="circle", radius=4.25)`
 - 面编辑：`translate_faces()`、`offset_faces()`、`split_face_chord()`
 - 几何 helper：`spur_gear()`（标准渐开线直齿轮，无需自行推导齿廓）、
   `safe_fuse()`/`safe_cut()`（抗重合规避布尔，失败时给出修复建议）、
@@ -203,6 +203,7 @@ abs、pla、petg、nylon。
 | `find_bosses` | 识别凸台 |
 | `find_bored_bosses` | 识别带孔凸台 |
 | `find_countersinks` | 识别沉孔（主径、钻径、角度） |
+| `find_teeth` | 识别直齿轮的齿数、齿顶/分度/齿根半径与无齿扇区 |
 | `diff_step` | 比较两个 STEP/对象，返回特征变化（适配/孤立/新增） |
 | `edit_feature` | 通过 feature_id 编辑单个通孔尺寸 |
 

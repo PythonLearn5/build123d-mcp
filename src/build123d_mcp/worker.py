@@ -1141,6 +1141,10 @@ class WorkerSession:
     def find_countersinks(self, object_name: str = "") -> str:
         raise NotImplementedError
 
+    @_op(_tool(f"{_T}.recognizers.gear:find_teeth"), _GEOMETRY_TIMEOUT)
+    def find_teeth(self, object_name: str = "", axis: str = "Z") -> str:
+        raise NotImplementedError
+
     @_op(_tool(f"{_T}.find_features:find_bosses"), _GEOMETRY_TIMEOUT)
     def find_bosses(self, object_name: str = "") -> str:
         raise NotImplementedError

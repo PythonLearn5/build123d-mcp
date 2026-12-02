@@ -29,6 +29,7 @@ _INJECTED = frozenset(
         "split_face_chord",
         "named_face",
         "find_edges",
+        "find_faces",
         "annotate",
         "register_centerline",
         "set_page",
@@ -44,6 +45,7 @@ _INJECTED = frozenset(
         "find_bored_bosses",
         "find_countersinks",
         "find_hole_patterns",
+        "find_teeth",
         "align_check",
         # Geometry-authoring / boolean-hygiene helpers: construction shortcuts so an
         # agent need not re-derive involute maths (spur_gear) or trip the
@@ -508,6 +510,75 @@ class Session:
 
         self.namespace["find_edges"] = find_edges
 
+        def find_faces(
+            shape: Any,
+            geom: str | None = None,
+            radius: float | None = None,
+            diameter: float | None = None,
+            at_z: float | None = None,
+            area: float | None = None,
+            tol: float = 0.05,
+        ) -> Any:
+            """Filter shape.faces() by geometry type, radius/diameter, Z position,
+            and/or area — the face-level companion to find_edges, for picking a
+            specific cylindrical or conical face ("the Ø8 cylinder at Z=10") to
+            edit or select without hand-rolled filtering.
+
+            Args:
+                shape: the part to select faces from.
+                geom: face geometry type name, e.g. 'plane', 'cylinder', 'cone',
+                    'sphere', 'torus'.
+                radius: keep faces whose radius is within tol (planes have none).
+                diameter: same as radius but as a diameter (radius wins if both).
+                at_z: keep faces whose center Z is within tol of this value.
+                area: keep faces whose area is within tol.
+                tol: tolerance for radius/diameter/at_z/area matching (default 0.05).
+
+            Returns a ShapeList; prints the match count plus the radii and Z levels
+            found so a wrong selection is visible immediately.
+            """
+            from build123d import GeomType, ShapeList
+
+            def _radius(f: Any) -> float | None:
+                try:
+                    r = f.radius
+                    return r if r is not None else None
+                except Exception:
+                    return None
+
+            faces = shape.faces()
+            if geom is not None:
+                try:
+                    gt = GeomType[geom.upper()]
+                except KeyError:
+                    names = ", ".join(g.name.lower() for g in GeomType)
+                    raise ValueError(f"Unknown geom '{geom}'. Use one of: {names}") from None
+                faces = faces.filter_by(gt)
+            target = radius if radius is not None else (diameter / 2.0 if diameter is not None else None)
+            if target is not None:
+                faces = [f for f in faces if (r := _radius(f)) is not None and abs(r - target) <= tol]
+            if at_z is not None:
+                faces = [f for f in faces if abs(f.center().Z - at_z) <= tol]
+            if area is not None:
+                faces = [f for f in faces if abs(f.area - area) <= tol]
+
+            result = ShapeList(faces)
+            radii = sorted({round(r, 3) for f in result if (r := _radius(f)) is not None})
+            zs = sorted({round(f.center().Z, 3) for f in result})
+
+            def _fmt(vals: list) -> str:
+                return str(vals[:8])[:-1] + ", …]" if len(vals) > 8 else str(vals)
+
+            desc = f"find_faces: {len(result)} face(s) matched"
+            if radii:
+                desc += f", radii {_fmt(radii)}"
+            if zs:
+                desc += f", Z levels {_fmt(zs)}"
+            print(desc)
+            return result
+
+        self.namespace["find_faces"] = find_faces
+
         def save_json(name: str, obj: Any) -> str:
             """Write obj as JSON to a server-controlled scratch file; return its path.
 
@@ -723,6 +794,21 @@ class Session:
             return pats
 
         self.namespace["find_hole_patterns"] = find_hole_patterns
+
+        def find_teeth(shape: Any = None, axis: str = "Z") -> dict:
+            """Recognise a spur gear's teeth → dict (teeth, present_teeth, tip/root/
+            pitch_radius, module, toothless). Count teeth or branch on a toothless
+            sector in code: find_teeth(part)["toothless"]["missing_teeth"]. shape
+            defaults to the current shape; axis is the gear's rotational axis."""
+            from build123d_mcp.tools.recognizers.gear import recognise_teeth
+
+            result = recognise_teeth(_resolve(shape, "find_teeth"), axis=axis)
+            if "error" in result:
+                raise ValueError(result["error"])
+            print(f"find_teeth: {result['teeth']} teeth, tip r={result['tip_radius']}")
+            return result
+
+        self.namespace["find_teeth"] = find_teeth
 
         def align_check(a: Any, b: Any, axis: str = "Z", mode: str = "flush") -> dict:
             """Alignment between two shapes along an axis → dict (delta, interpretation).
