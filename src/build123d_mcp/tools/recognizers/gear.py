@@ -18,7 +18,10 @@ mistaken for the maximum radius); a smooth axisymmetric body (a plain cylinder,
 a turned blank) is rejected as having no radial tooth relief; and a gear whose
 tip is a true cylinder face (an imported STEP) still clusters on its two
 tip-arc corners per tooth, but a spatially-neglected or deformed tip can split
-one tooth into two clusters.
+one tooth into two clusters. When those limits are violated the results collapse
+into a self-contradiction (the height-implied module no longer matches the
+tip-radius module, or the tooth spacing is non-uniform); ``recognise_teeth``
+detects that and returns ``{"error": ...}`` instead of plausible-looking numbers.
 """
 
 import json
@@ -149,6 +152,46 @@ def recognise_teeth(part, axis: str = "Z") -> dict:
 
     # r_a - r_f = addendum + dedendum = m + 1.25m for a standard gear.
     module = height / 2.25
+
+    # Sanity gate. Everything above rests on two assumptions that only hold when
+    # the gear rim really is the outermost feature: r_tip = max(vertex radius) and
+    # the root is the smallest radius above the floor. On a complex solid (a crank
+    # arm or hub reaching past the tips, or a bore below the root floor) both break
+    # and the radii — and every value derived from them — can be wildly wrong while
+    # still looking like valid JSON. Reject rather than return a plausible lie.
+    #
+    # For a standard gear r_a = m * (z / 2 + 1), so the module implied by the
+    # measured tooth height (r_a - r_f = 2.25 m) must match the module implied by
+    # the tip radius and the tooth count. A gross mismatch means the outermost
+    # radius is not the tooth tip.
+    module_from_tip = r_tip / (total / 2.0 + 1.0)
+    ratio = module / module_from_tip if module_from_tip > 0 else 0.0
+    if not 0.5 <= ratio <= 1.5:
+        return {
+            "error": (
+                f"find_teeth: inconsistent gear geometry (height-derived module "
+                f"{module:.3f} disagrees with tip-radius module {module_from_tip:.3f}); "
+                f"the outermost radius is likely not the tooth tip — a hub or crank arm "
+                f"may reach past the tips, or a bore sits below the root. Count teeth "
+                f"visually instead of trusting this result."
+            )
+        }
+    # Absent a toothless sector the teeth are equally spaced; irregular centre gaps
+    # mean the tip vertices did not cluster cleanly (a deformed tip or a non-rim
+    # feature counted as tips), which also invalidates the count.
+    if toothless is None:
+        positive_gaps = [g for g in center_gaps if g > 1e-9]
+        if positive_gaps:
+            spread = max(positive_gaps) / min(positive_gaps)
+            if spread > 2.0:
+                return {
+                    "error": (
+                        f"find_teeth: non-uniform tooth spacing (max/min centre gap "
+                        f"ratio {spread:.2f}); tip vertices did not cluster evenly, so "
+                        f"the tooth count is unreliable. Count teeth visually instead."
+                    )
+                }
+
     return {
         "teeth": total,
         "present_teeth": present,

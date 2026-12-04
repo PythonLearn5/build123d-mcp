@@ -2,8 +2,8 @@
 
 import pytest
 
-from build123d_mcp.quickref import RUNNABLE_EXAMPLES, build_quickref_text
-from build123d_mcp.session import Session
+from build123d_mcp.quickref import HELPER_CATALOG, RUNNABLE_EXAMPLES, build_quickref_text
+from build123d_mcp.session import _INJECTED, Session
 
 
 @pytest.fixture
@@ -37,3 +37,12 @@ def test_execute_discovery_documents_bound_objects_and_face_selection():
         assert "select_faces(" in text
         assert "bind safe names" in text
         assert "user variables" in text
+
+
+def test_helper_catalog_names_are_all_injected():
+    """Every helper list_helpers() advertises must really be in the namespace."""
+    names = {name for _group, entries in HELPER_CATALOG for name, _sig in entries}
+    missing = names - _INJECTED
+    assert not missing, (
+        f"HELPER_CATALOG advertises helpers the session does not inject: {sorted(missing)}"
+    )

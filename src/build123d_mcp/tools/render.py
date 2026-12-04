@@ -260,7 +260,14 @@ def _add_label_actors(renderer, labels) -> None:
 
 
 def _vtk_render_tesselated(
-    shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels=None
+    shape_data,
+    direction,
+    clip_plane,
+    clip_at,
+    azimuth,
+    elevation,
+    labels=None,
+    projection="perspective",
 ) -> bytes:
     """Pure VTK render from pre-tessellated mesh data.
 
@@ -380,7 +387,10 @@ def _vtk_render_tesselated(
 
     # Camera setup
     camera = renderer.GetActiveCamera()
-    camera.SetParallelProjection(False)
+    # projection="orthographic" gives a true parallel projection (no perspective
+    # foreshortening) — the right choice for top/front/side engineering views, where
+    # you need to read true proportions. Default stays perspective for a natural iso.
+    camera.SetParallelProjection(projection == "orthographic")
     pos, up = _camera_direction(direction)
     camera.SetPosition(*pos)
     camera.SetFocalPoint(0.0, 0.0, 0.0)
@@ -534,6 +544,7 @@ def _do_render_png(
     elevation,
     labels=None,
     tess_budget_s: int = _TESS_BUDGET_S,
+    projection: str = "perspective",
 ) -> tuple[bytes, list[str]]:
     # Tessellate shapes out-of-process (bounded) so an un-interruptible BRepMesh
     # on a complex part can't blow the op-timeout and SIGKILL the session.
@@ -554,17 +565,39 @@ def _do_render_png(
 
     if sys.platform == "darwin":
         png_bytes = _vtk_render_subprocess(
-            shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels
+            shape_data,
+            direction,
+            clip_plane,
+            clip_at,
+            azimuth,
+            elevation,
+            labels,
+            projection=projection,
         )
     else:
         png_bytes = _vtk_render_tesselated(
-            shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels
+            shape_data,
+            direction,
+            clip_plane,
+            clip_at,
+            azimuth,
+            elevation,
+            labels,
+            projection=projection,
         )
     return png_bytes, failed
 
 
 def _vtk_render_subprocess(
-    shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels, timeout=_VTK_BUDGET_S
+    shape_data,
+    direction,
+    clip_plane,
+    clip_at,
+    azimuth,
+    elevation,
+    labels,
+    projection="perspective",
+    timeout=_VTK_BUDGET_S,
 ) -> bytes:
     """Render the tessellated shapes with VTK in an isolated subprocess (macOS).
 
@@ -600,6 +633,7 @@ def _vtk_render_subprocess(
                     "azimuth": azimuth,
                     "elevation": elevation,
                     "labels": labels,
+                    "projection": projection,
                 },
                 f,
                 protocol=pickle.HIGHEST_PROTOCOL,
@@ -626,7 +660,14 @@ def _vtk_render_subprocess(
             # Host blocks child-process creation (#143 / InProcessSession): no
             # subprocess, and no worker op-timeout to kill us — render in-process.
             return _vtk_render_tesselated(
-                shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels
+                shape_data,
+                direction,
+                clip_plane,
+                clip_at,
+                azimuth,
+                elevation,
+                labels,
+                projection=projection,
             )
         if proc.returncode != 0 or not os.path.exists(out_png):
             raise RuntimeError("VTK render subprocess failed: " + (proc.stderr or "")[-300:])
@@ -1040,8 +1081,14 @@ def render_view(
     highlights: list[dict] | None = None,
     colors: dict[str, str] | None = None,
     mode: str = "auto",
+    projection: str = "perspective",
 ) -> dict:
     """Render the active session geometry.
+
+    projection: "perspective" (default) or "orthographic". Orthographic gives a
+        true parallel projection (no foreshortening), which is what a top/front/
+        side engineering view needs to read true proportions; it applies to the
+        3D VTK PNG path only (the SVG/DXF 2D path is already parallel).
 
     Returns a dict with optional keys:
       - "png": bytes of the rasterised PNG (when format in ("png","both")
@@ -1070,6 +1117,12 @@ def render_view(
     quality = quality.lower()
     if quality not in _QUALITY:
         raise ValueError(f"Unknown quality '{quality}'. Use: preview, standard, high")
+
+    projection = projection.lower()
+    if projection in ("ortho", "orthogonal", "parallel"):
+        projection = "orthographic"
+    if projection not in ("perspective", "orthographic"):
+        raise ValueError(f"Unknown projection '{projection}'. Use: perspective, orthographic")
 
     clip_plane = clip_plane.lower()
     if clip_plane and clip_plane not in ("x", "y", "z"):
@@ -1227,6 +1280,7 @@ def render_view(
                 azimuth,
                 elevation,
                 labels=labels,
+                projection=projection,
             )
             result["png"] = png_bytes
             if png_failed:
@@ -1248,6 +1302,7 @@ def render_view(
                     elevation,
                     labels=labels,
                     tess_budget_s=40,
+                    projection=projection,
                 )
                 result["png"] = png_bytes
                 result["fallback"] = (

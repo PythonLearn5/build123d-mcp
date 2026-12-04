@@ -51,6 +51,7 @@ _INJECTED = frozenset(
         # agent need not re-derive involute maths (spur_gear) or trip the
         # coincident-face trap the kernel otherwise hides (safe_fuse/safe_cut/clean_shape).
         "spur_gear",
+        "toothed_rim",
         "safe_fuse",
         "safe_cut",
         "clean_shape",
@@ -868,6 +869,52 @@ class Session:
             return shape
 
         self.namespace["spur_gear"] = spur_gear
+
+        def toothed_rim(
+            base: Any,
+            module: float,
+            teeth: int,
+            z0: float,
+            z1: float,
+            *,
+            pressure_angle: float = 20.0,
+            addendum: float | None = None,
+            dedendum: float | None = None,
+            toothless: tuple[float, float] | None = None,
+            sector_base_radius: float | None = None,
+            samples: int = 3,
+            phase_deg: float = 0.0,
+            margin: float = 1.0,
+            heal: bool = True,
+        ):
+            """Cut an involute tooth band into `base` about +Z, over z0..z1 — the
+            whole gear-boolean dance in one call (build the gear, take its negative
+            space, protect a toothless sector, subtract with a fuzz tolerance so a
+            coincident rim face can't silently drop material). `base`'s rim should
+            reach the gear's tip radius. toothless=(start_deg, end_deg) leaves that
+            sector's teeth off the rim, kept out to sector_base_radius (default: the
+            root radius). phase_deg rotates the tooth pattern (e.g. 180/teeth to
+            centre a toothless sector on a half-pitch). Returns the cut shape."""
+            from build123d_mcp.geometry_helpers import toothed_rim as _impl
+
+            return _impl(
+                base,
+                module,
+                teeth,
+                z0,
+                z1,
+                pressure_angle=pressure_angle,
+                addendum=addendum,
+                dedendum=dedendum,
+                toothless=toothless,
+                sector_base_radius=sector_base_radius,
+                samples=samples,
+                phase_deg=phase_deg,
+                margin=margin,
+                heal=heal,
+            )
+
+        self.namespace["toothed_rim"] = toothed_rim
 
         def safe_fuse(base: Any, *others: Any, tol: float = 1e-4, heal: bool = True):
             """Fuse shapes with a fuzzy tolerance, then heal and validate the

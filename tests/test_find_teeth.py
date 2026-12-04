@@ -62,6 +62,16 @@ def test_non_gear_is_rejected(session):
     assert "error" in json.loads(find_teeth(session, "b"))
 
 
+def test_rejects_rim_that_is_not_the_outermost_feature(session):
+    # A hub reaching past the tips hijacks r_tip, so the height-implied module no
+    # longer matches the tip-radius module. The sanity gate must reject instead of
+    # returning plausible-looking but wrong radii/module.
+    session.execute(
+        "show(spur_gear(module=4, teeth=24, thickness=10) + extrude(RegularPolygon(58, 6), 10), 'g')"
+    )
+    assert "error" in recognise_teeth(session.current_shape)
+
+
 def test_bad_axis_raises(session):
     session.execute("show(spur_gear(module=4, teeth=12, thickness=5), 'g')")
     with pytest.raises(ValueError, match="unknown axis"):

@@ -921,6 +921,7 @@ class WorkerSession:
         highlights: list[dict] | None = None,
         colors: dict[str, str] | None = None,
         mode: str = "auto",
+        projection: str = "perspective",
     ) -> dict:
         raise NotImplementedError
 

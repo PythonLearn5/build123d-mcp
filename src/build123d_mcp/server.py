@@ -452,8 +452,9 @@ def render_view(
     highlights: list[dict] | None = None,
     colors: dict[str, str] | None = None,
     mode: str = "auto",
+    projection: str = "perspective",
 ) -> list:
-    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction accepts top, bottom, front, rear, side, left, right, or iso. quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation apply after the preset. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. label_objects and highlights add PNG labels; colors controls object/layer colours."""
+    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction accepts top, bottom, front, rear, side, left, right, or iso. quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation apply after the preset. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. projection: perspective (default) or orthographic — use orthographic for top/front/side views that must show true proportions (the 3D PNG path only; SVG/DXF is already parallel). label_objects and highlights add PNG labels; colors controls object/layer colours."""
     result = _resolve_session().render_view(
         direction=direction,
         objects=objects,
@@ -468,6 +469,7 @@ def render_view(
         highlights=highlights,
         colors=colors,
         mode=mode,
+        projection=projection,
     )
 
     return marshal_render_view(result)
@@ -1312,6 +1314,14 @@ BUILD123D-MCP WORKFLOW GUIDE
      plate.joints["mount"].connect_to(pin.joints["base"])
    See build123d://quickref for joint type details and movable-joint examples.
 """
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def list_helpers() -> str:
+    """List the helper functions injected into execute()'s namespace, with signatures. Call this before writing build123d code when unsure what is available: these helpers are provided by the server and are NOT part of build123d, so `from build123d import <name>` fails for every one of them. Covers the analysis primitives (measure/find_holes/find_teeth/align_check/... — they return real Python objects, so compose over results instead of copying numbers out of a JSON tool result), the geometry-authoring and boolean-hygiene helpers (spur_gear/toothed_rim/safe_fuse/safe_cut/clean_shape), the face-selection and face-edit helpers, and the drawing helpers. Read-only; computed in-process, so it still answers when the worker is down. For runnable examples see the build123d://quickref resource."""
+    from build123d_mcp.quickref import build_helper_catalog_text
+
+    return build_helper_catalog_text()
 
 
 @mcp.resource(

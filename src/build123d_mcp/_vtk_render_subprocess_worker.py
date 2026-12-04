@@ -29,6 +29,7 @@ def main(in_path: str, out_path: str) -> None:
         args["azimuth"],
         args["elevation"],
         args["labels"],
+        projection=args.get("projection", "perspective"),
     )
     with open(out_path, "wb") as f:
         f.write(png)

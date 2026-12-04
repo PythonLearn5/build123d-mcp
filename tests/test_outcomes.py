@@ -623,6 +623,7 @@ def test_mcp_lists_all_tools():
         # search_library / load_part auto-hide with no --library (#367); this server
         # runs without one. test_mcp_library_tools_present_with_library covers the on path.
         "workflow_hints",
+        "list_helpers",
         "session_state",
         "health_check",
         "version",

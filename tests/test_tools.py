@@ -623,6 +623,27 @@ def test_render_view_invalid_quality_raises(session):
         render_view(session, "iso", quality="ultra")
 
 
+def test_render_view_orthographic_returns_png(session):
+    execute_code(session, "result = Box(10, 10, 10)")
+    out = render_view(session, "top", projection="orthographic")
+    assert out["png"][:8] == PNG_MAGIC
+
+
+def test_render_view_projection_changes_output(session):
+    # A box in iso must look different under a parallel vs a perspective camera,
+    # which proves the projection flag actually reaches the VTK camera.
+    execute_code(session, "result = Box(10, 10, 10)")
+    perspective = render_view(session, "iso", projection="perspective")["png"]
+    orthographic = render_view(session, "iso", projection="orthographic")["png"]
+    assert perspective != orthographic
+
+
+def test_render_view_invalid_projection_raises(session):
+    execute_code(session, "result = Box(10, 10, 10)")
+    with pytest.raises(ValueError, match="Unknown projection"):
+        render_view(session, "iso", projection="isometric")
+
+
 def test_render_view_clip_plane_returns_png(session):
     execute_code(session, "result = Cylinder(5, 20)")
     for plane in ("x", "y", "z"):

@@ -48,6 +48,7 @@ def test_read_only_query_tools_are_marked_read_only():
         "repair_advice",
         "version",
         "workflow_hints",
+        "list_helpers",
         "health_check",
     ):
         assert a[n].read_only_hint is True, n

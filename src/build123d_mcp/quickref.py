@@ -407,7 +407,7 @@ show(result, "constrained_arc")""",
 - Face edits return a new gated Solid, preserve the input, and refuse unsupported neighbours/topology changes/self-intersections
 - These helpers do not register/show/bank; check diff_step then show() explicitly
 - get_object/select_faces/translate_faces/offset_faces/split_face_chord are injected helpers; no import required
-- spur_gear/safe_fuse/safe_cut/clean_shape are injected helpers too; prefer safe_fuse/safe_cut over + / - when operands may share a face (a coincident face can silently drop a body)
+- spur_gear/toothed_rim/safe_fuse/safe_cut/clean_shape are injected helpers too; prefer safe_fuse/safe_cut over + / - when operands may share a face (a coincident face can silently drop a body)
 - named_face(shape, "top") returns the highest-Z face; also: bottom/front/back/left/right
 - find_edges(shape, geom="circle", radius=4.25, at_z=10.2) filters edges for fillet/chamfer; prints count + radii + Z levels""",
     ),
@@ -418,10 +418,27 @@ show(result, "constrained_arc")""",
 # Use for: gears without re-deriving the involute maths. Axis = +Z, z = 0..thickness.
 # addendum/dedendum default to 1*module / 1.25*module. toothless=(start_deg, end_deg)
 # removes the teeth in that (wrap-aware) sector, e.g. a crank-gear's toothless arc.
+# Verify the result with find_teeth(gear) — count/pitch/sector, no render needed.
 from build123d import *
 gear = spur_gear(module=3, teeth=30, thickness=12)
 gear = gear - Cylinder(6, 20)          # add a bore
 show(gear, "gear")""",
+    ),
+    Section(
+        label="toothed_rim",
+        text="""\
+## Toothed rim — cut a partial tooth band into a blank in one call
+# Use for: a blank whose rim needs involute teeth over part of its circle (e.g. a
+# crank gear with a toothless arc). Wraps build + negative space + toothless-sector
+# protection + a fuzzy cut, so a coincident rim face can't silently drop material.
+from build123d import *
+# Align the blank to the same z band the teeth are cut over (z0..z1); a centred
+# Cylinder(52.5, 10) spans z=-5..5 and would only half-cut the rim.
+blank = Cylinder(52.5, 10, align=(Align.CENTER, Align.CENTER, Align.MIN)) \
+        - Cylinder(8, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))
+rim = toothed_rim(blank, module=4, teeth=24, z0=0, z1=10,
+                  toothless=(240, 300), sector_base_radius=50)
+show(rim, "rim")""",
     ),
     Section(
         label="safe_boolean",
@@ -429,9 +446,10 @@ show(gear, "gear")""",
 ## Coincident-face-safe booleans — safe_fuse / safe_cut / clean_shape
 # Use INSTEAD OF + / - when the operands may share a face: a fuzzy boolean plus a
 # validity check that raises (with a concrete fix) when a body is silently dropped
-# or the result is non-manifold. clean_shape() heals an existing result (fixes an
-# invalid B-rep and merges faces split by earlier booleans). All three are injected
-# helpers — no import needed.
+# or the result is non-manifold. safe_cut also WARNS (no raise) when a cut removes
+# no material — a mis-placed/mis-sized tool, or one fully absorbed by an earlier
+# feature. clean_shape() heals an existing result (fixes an invalid B-rep and merges
+# faces split by earlier booleans). All three are injected helpers — no import needed.
 from build123d import *
 hub = safe_fuse(Box(60, 60, 10), Box(30, 30, 30).moved(Pos(0, 0, 10)))
 hub = safe_cut(hub, Cylinder(8, 60).moved(Pos(0, 0, -20)))
@@ -515,3 +533,77 @@ feature_ids="holes:12@<digest>" for analytic face descriptors. Re-inspect after 
 Compare revisions with diff_step(old="input.step", new="edited", render=True).
 Use compare(kind="fit"|"align"|"snapshot") for other comparisons.
 """
+
+
+# Catalogue of the helpers the session injects into execute()'s namespace. Keep in
+# step with Session._INJECTED (test_quickref asserts every name here is injected):
+# an agent that tries `from build123d import spur_gear` fails, so this is the
+# discovery surface for "what can I call without importing anything?".
+HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
+    (
+        "Geometry authoring / boolean hygiene",
+        [
+            ("spur_gear", "spur_gear(module, teeth, thickness, pressure_angle=20, "
+                          "addendum=None, dedendum=None, samples=3, toothless=None) -> Solid"),
+            ("toothed_rim", "toothed_rim(base, module, teeth, z0, z1, *, toothless=None, "
+                            "sector_base_radius=None, phase_deg=0, margin=1) -> Solid"),
+            ("safe_fuse", "safe_fuse(base, *others, tol=1e-4) -> Solid"),
+            ("safe_cut", "safe_cut(base, *tools, tol=1e-4) -> Solid   # warns on a no-op cut"),
+            ("clean_shape", "clean_shape(shape, fix=True) -> Solid"),
+        ],
+    ),
+    (
+        "Analysis primitives (return Python objects — compose, don't copy JSON)",
+        [
+            ("measure", 'measure(shape=None) -> dict   # ["volume"], ["topology"]["faces"], ["bbox"]'),
+            ("clearance", "clearance(a, b) -> dict"),
+            ("cross_sections", "cross_sections(shape, num_slices=...) -> list"),
+            ("find_holes", "find_holes(shape=None) -> list   # .location (x,y,z), .diameter"),
+            ("find_bosses", "find_bosses(shape=None) -> list"),
+            ("find_bored_bosses", "find_bored_bosses(shape=None) -> list"),
+            ("find_countersinks", "find_countersinks(shape=None) -> list"),
+            ("find_hole_patterns", "find_hole_patterns(shape=None) -> list"),
+            ("find_teeth", 'find_teeth(shape=None, axis="Z") -> dict   # teeth/sector/radii'),
+            ("align_check", 'align_check(a, b, mode="flush", axis="Z") -> dict'),
+        ],
+    ),
+    (
+        "Shape selection / face editing",
+        [
+            ("get_object", 'get_object("name") -> Shape   # exact access even when unbindable'),
+            ("select_faces", "select_faces(shape, faces=..., kind=..., direction=...) -> list"),
+            ("translate_faces", "translate_faces(shape, faces, vector) -> Solid"),
+            ("offset_faces", "offset_faces(shape, faces, distance) -> Solid"),
+            ("split_face_chord", "split_face_chord(shape, face, p0, p1) -> Solid"),
+            ("named_face", 'named_face(shape, "top") -> Face   # top/bottom/front/back/left/right'),
+            ("find_edges", "find_edges(shape, geom=..., radius=..., at_z=...) -> list"),
+            ("find_faces", "find_faces(shape, geom=..., diameter=..., at_z=...) -> list"),
+            ("show", 'show(shape, "name") -> Shape   # register + set current_shape'),
+        ],
+    ),
+    (
+        "Drawing / session",
+        [
+            ("annotate", "annotate(...)"),
+            ("register_centerline", "register_centerline(...)"),
+            ("set_page", "set_page(...)"),
+            ("save_json", "save_json(stem, data)"),
+        ],
+    ),
+]
+
+
+def build_helper_catalog_text() -> str:
+    """Render HELPER_CATALOG into the text the list_helpers() MCP tool returns."""
+    lines = [
+        "INJECTED HELPERS — callable directly inside execute(); NO import required.",
+        "(They are NOT part of build123d, so `from build123d import <name>` fails.)",
+        "Full runnable examples: see the build123d://quickref resource.",
+        "",
+    ]
+    for group, entries in HELPER_CATALOG:
+        lines.append(f"{group}:")
+        for name, signature in entries:
+            lines.append(f"  - {signature}")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

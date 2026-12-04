@@ -6,9 +6,11 @@ over, and they keep the advertised MCP tool surface small.
 
   * :func:`involute_spur_gear` — a standard spur gear without re-deriving the
     involute maths (correct winding, root/tip arcs, optional toothless sector).
+  * :func:`toothed_rim` — cut a partial involute tooth band into a blank in one
+    call (build + negative space + toothless-sector protection + a fuzzy cut).
   * :func:`safe_fuse` / :func:`safe_cut` — fuzz-tolerant booleans that turn the
     coincident-face failure the kernel otherwise hides into a loud, actionable
-    error.
+    error; ``safe_cut`` also warns when a cut removes no material (a no-op).
   * :func:`clean_shape` — heal a boolean result (ShapeFix + same-domain
     unification) so overlaps stop leaving redundant internal faces.
 """
@@ -49,11 +51,17 @@ def _toothless_predicate(toothless):
     if end - start >= 360.0:
         raise ValueError("toothless sector must span less than 360°")
 
+    # A tooth centre at exactly the sector boundary (e.g. k*pitch == 240°) can
+    # land at 239.99999999999997 via the k*pitch→degrees round-trip.  Without a
+    # tolerance the wrap logic pushes it to ~600° and the tooth survives —
+    # shifting the recognizer's detected toothless centre by half a pitch.
+    _tol = 1e-9
+
     def removed(centre_deg: float) -> bool:
         a = centre_deg % 360.0
-        if a < start:
+        if a < start - _tol:
             a += 360.0
-        return start <= a <= end
+        return start - _tol <= a <= end + _tol
 
     return removed
 
@@ -306,4 +314,146 @@ def safe_cut(base, *tools, tol: float = 1e-4, heal: bool = True):
         result = base._bool_op((base,), tuple(tools), op)
     else:  # pragma: no cover - defensive; every build123d Shape has _bool_op
         result = base.cut(*tools)
-    return _finish_boolean(result, "cut", heal, upper_bound=getattr(base, "volume", None))
+    result = _finish_boolean(result, "cut", heal, upper_bound=getattr(base, "volume", None))
+
+    # No-op warning: a cut that removes no material means the tool never met the
+    # base — a mis-positioned/mis-sized tool, or one fully swallowed by an earlier
+    # feature (the silent-subsumption failure mode). Not an error (a deliberate
+    # no-op is legitimate), but it is almost always a modelling bug worth naming.
+    base_vol = getattr(base, "volume", None)
+    if base_vol is not None and result.volume is not None and base_vol - result.volume <= _GEOM_TOL:
+        print(
+            "safe_cut: WARNING no material removed — the cut tool(s) do not intersect "
+            "the base, or are fully absorbed by an earlier feature (a no-op cut). "
+            "Check the tool's position, radius and depth against the base."
+        )
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# Toothed rim
+# --------------------------------------------------------------------------- #
+
+
+def toothed_rim(
+    base,
+    module: float,
+    teeth: int,
+    z0: float,
+    z1: float,
+    *,
+    pressure_angle: float = 20.0,
+    addendum: float | None = None,
+    dedendum: float | None = None,
+    toothless: tuple[float, float] | None = None,
+    sector_base_radius: float | None = None,
+    samples: int = 3,
+    phase_deg: float = 0.0,
+    margin: float = 1.0,
+    heal: bool = True,
+):
+    """Cut an involute tooth band into ``base`` about +Z, over ``z0 .. z1``.
+
+    One call wraps the whole gear-boolean dance that is otherwise easy to get
+    subtly wrong: build the gear, take its negative space (a clearance cylinder
+    minus the gear), optionally keep a toothless sector out to
+    ``sector_base_radius``, and subtract with a fuzz tolerance so a coincident
+    rim face cannot silently drop material. The rim of ``base`` is expected to
+    reach the gear's tip radius and to span the ``z0 .. z1`` band (a blank centred
+    elsewhere is only partly cut); material between teeth is cut back to the root.
+
+    module/teeth/pressure_angle/addendum/dedendum/samples: as :func:`spur_gear`.
+    toothless: optional ``(start_deg, end_deg)`` sector whose teeth are left off
+        the rim (wrap-aware).
+    sector_base_radius: radius the toothless sector keeps its material at (e.g.
+        the part's toothless land radius). Defaults to the gear's root radius.
+    phase_deg: rotate the whole tooth pattern about +Z (e.g. ``180/teeth`` to
+        centre a toothless sector on a half-pitch boundary).
+    margin: radial clearance on the bounding cylinder (> 0 avoids a coincident
+        face on the rim).
+
+    Returns the cut shape (healed when ``heal``). Raises via :func:`safe_cut`
+    on the coincident-face failure mode.
+    """
+    from build123d import (
+        Align,
+        BuildLine,
+        BuildPart,
+        BuildSketch,
+        Cylinder,
+        Line,
+        Plane,
+        Pos,
+        Rot,
+        ThreePointArc,
+    )
+
+    module = float(module)
+    teeth = int(teeth)
+    thickness = float(z1) - float(z0)
+    if thickness <= 0:
+        raise ValueError("toothed_rim: z1 must be greater than z0")
+    if margin <= 0:
+        raise ValueError("toothed_rim: margin must be > 0")
+
+    r_p = module * teeth / 2.0
+    r_a = r_p + (module if addendum is None else float(addendum))
+    r_f = r_p - (1.25 * module if dedendum is None else float(dedendum))
+    sector_r = r_f if sector_base_radius is None else float(sector_base_radius)
+
+    gear = involute_spur_gear(
+        module=module,
+        teeth=teeth,
+        thickness=thickness,
+        pressure_angle=pressure_angle,
+        addendum=addendum,
+        dedendum=dedendum,
+        samples=samples,
+        toothless=toothless,
+    )
+    gear = Pos(0, 0, z0) * Rot(0, 0, phase_deg) * gear
+
+    # Negative space: clearance cylinder (margin on the rim) minus the gear is
+    # exactly the material that must go for the teeth to stand proud.
+    gap_cyl = Pos(0, 0, z0) * Cylinder(
+        radius=r_a + margin,
+        height=thickness,
+        align=(Align.CENTER, Align.CENTER, Align.MIN),
+    )
+    gap = gap_cyl - gear
+
+    if toothless is not None:
+        a1, a2 = float(toothless[0]), float(toothless[1])
+        span = (a2 - a1) % 360.0
+        am = (a1 + span / 2.0) % 360.0
+
+        def _polar(r: float, deg: float) -> tuple[float, float]:
+            rad = math.radians(deg)
+            return (r * math.cos(rad), r * math.sin(rad))
+
+        o1, om, o2 = (
+            _polar(sector_r, a1),
+            _polar(sector_r, am),
+            _polar(sector_r, a2),
+        )
+        with BuildPart() as sp:
+            with BuildSketch(Plane.XY):
+                with BuildLine():
+                    ThreePointArc(o1, om, o2)
+                    Line(o2, (0, 0))
+                    Line((0, 0), o1)
+                make_face()
+            extrude(amount=thickness)
+        sector = sp.part
+        if sector is None:  # pragma: no cover - a built BuildPart always has a part
+            raise ValueError("toothed_rim: could not build the toothless-sector wedge")
+        gap = gap - (Pos(0, 0, z0) * sector)
+
+    try:
+        print(
+            f"toothed_rim: {teeth} teeth, module={module}, z={z0}..{z1}, "
+            f"toothless={toothless} @ r={sector_r:.5g}"
+        )
+    except Exception:  # noqa: BLE001 - diagnostics must never break the build
+        pass
+    return safe_cut(base, gap, heal=heal)

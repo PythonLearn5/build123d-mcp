@@ -86,6 +86,54 @@ def test_safe_cut_removes_material(session):
     assert c.is_valid
 
 
+def test_safe_cut_warns_on_a_noop_cut(session):
+    # A cut tool that misses the base entirely removes nothing: a loud warning, not
+    # a silent success and not an error (a deliberate no-op is legitimate).
+    out = session.execute(
+        "c = safe_cut(Box(10, 10, 10), Cylinder(2, 5).moved(Pos(50, 0, 0)))"
+    )
+    assert "Error" not in out
+    assert "no material removed" in out
+    assert session.namespace["c"].volume == pytest.approx(1000.0)
+
+
+# --- toothed_rim ----------------------------------------------------------- #
+
+
+def test_toothed_rim_cuts_teeth_into_a_blank(session):
+    # A blank whose rim reaches the tip radius gains involute teeth; the toothless
+    # sector keeps its material out to sector_base_radius rather than the root.
+    # The blank must span the same z band the teeth are cut over (z0..z1).
+    session.execute(
+        "from build123d import *\n"
+        "blank = Cylinder(52.5, 10, align=(Align.CENTER, Align.CENTER, Align.MIN))"
+        " - Cylinder(8, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))\n"
+        "rim = toothed_rim(blank, module=4, teeth=24, z0=0, z1=10, "
+        "toothless=(240, 300), sector_base_radius=50)"
+    )
+    rim = session.namespace["rim"]
+    assert len(rim.solids()) == 1
+    assert rim.is_valid
+    session.execute("tr = find_teeth(rim)")
+    tr = session.namespace["tr"]
+    assert tr["teeth"] == 24
+    assert tr["present_teeth"] < 24  # the sector's teeth are gone
+    # The 240..300° sector drops the five teeth whose centres fall in it, so its
+    # centre is 270° and the recognizer's wrap-aware span (75°) covers the whole
+    # toothless arc, not a half-pitch-shifted approximation.
+    assert tr["toothless"]["center_deg"] == pytest.approx(270.0, abs=0.5)
+    assert tr["toothless"]["missing_teeth"] == 5
+
+
+def test_toothed_rim_rejects_bad_bounds(session):
+    assert "Error" in session.execute(
+        "toothed_rim(Box(10, 10, 10), module=4, teeth=24, z0=5, z1=5)"
+    )
+    assert "Error" in session.execute(
+        "toothed_rim(Box(10, 10, 10), module=4, teeth=24, z0=0, z1=10, margin=0)"
+    )
+
+
 def test_safe_fuse_requires_an_operand(session):
     assert "Error" in session.execute("safe_fuse(Box(1, 1, 1))")
     assert "Error" in session.execute("safe_cut(Box(1, 1, 1))")
@@ -112,7 +160,7 @@ def test_clean_shape_returns_a_new_unmodified_input(session):
 
 
 def test_geometry_helpers_are_injected_not_user_variables(session):
-    for name in ("spur_gear", "safe_fuse", "safe_cut", "clean_shape"):
+    for name in ("spur_gear", "toothed_rim", "safe_fuse", "safe_cut", "clean_shape"):
         assert name in _INJECTED
         assert name in session.namespace
 
