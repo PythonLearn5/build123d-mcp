@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from datetime import datetime, timezone
 from typing import Any
 
 from build123d_mcp.tools._paths import safe_input_path
@@ -72,6 +73,21 @@ def _restore_active_state(session: Any, state: dict[str, Any]) -> None:
     session.geometry_refs = state["geometry_refs"]
     session.source_provenance = state["source_provenance"]
     session._viewer_baseline = state["viewer_baseline"]
+
+
+def _revision_summary(shape: Any) -> dict[str, Any]:
+    """Key measures recorded for one revision; never fatal if a measure fails."""
+    summary: dict[str, Any] = {}
+    try:
+        summary["volume"] = round(shape.volume, 4)
+    except Exception:
+        summary["volume"] = None
+    try:
+        bb = shape.bounding_box()
+        summary["bbox"] = [round(bb.size.X, 4), round(bb.size.Y, 4), round(bb.size.Z, 4)]
+    except Exception:
+        summary["bbox"] = None
+    return summary
 
 
 def execute_file_code(
@@ -181,6 +197,22 @@ def execute_file_code(
     }
     if snapshot:
         session.save_snapshot(snapshot)
+
+    # Append the revision to the design ledger *after* the geometry is committed, so
+    # a rolled-back execute never leaves a phantom row. This is the session's design
+    # lineage, surfaced by session_state() as history[].
+    history = getattr(session, "design_history", None)
+    if history is not None:
+        history.append(
+            {
+                "time": datetime.now(timezone.utc).isoformat(),
+                "path": source_path,
+                "sha256": source_sha256,
+                "result_name": session.source_provenance["result_name"],
+                "snapshot": snapshot or None,
+                **_revision_summary(session.current_shape),
+            }
+        )
 
     return json.dumps(
         {

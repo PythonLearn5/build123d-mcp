@@ -1020,6 +1020,38 @@ class WorkerSession:
     ) -> str:
         raise NotImplementedError
 
+    # check_model/dfm_check/inspect_interference measure the B-rep (volume, bbox,
+    # exact intersection), so they share measure()'s subprocess-scale budget.
+    @_op(_tool(f"{_T}.check_model:check_model"), _export_budget)
+    def check_model(self, object_name: str = "", expect: str = "") -> str:
+        raise NotImplementedError
+
+    @_op(_tool(f"{_T}.dfm:dfm_check"), _export_budget)
+    def dfm_check(
+        self,
+        object_name: str = "",
+        process: str = "printing",
+        technology: str = "fdm",
+        material: str = "",
+        build_volume: str = "",
+        nozzle: float = 0.0,
+        layer_height: float = 0.0,
+        tools: str = "",
+        axes: int = 3,
+        turning: bool = False,
+        stock: str = "",
+        thickness: float = 0.0,
+        sheet_size: str = "",
+        pull: str = "",
+    ) -> str:
+        raise NotImplementedError
+
+    @_op(_tool(f"{_T}.inspect_interference:inspect_interference"), _export_budget)
+    def inspect_interference(
+        self, object_name: str = "", against: str = "", fit: str = "", min_volume: float = 0.001
+    ) -> str:
+        raise NotImplementedError
+
     @_op(_op_save_snapshot, _GEOMETRY_TIMEOUT)
     def save_snapshot(self, name: str) -> str:
         raise NotImplementedError
@@ -1166,6 +1198,10 @@ class WorkerSession:
 
     @_op(_tool(f"{_T}.diff_step:diff_step"), _exec_budget)
     def diff_step(self, old: str, new: str, render: bool = False) -> str | dict:
+        raise NotImplementedError
+
+    @_op(_tool(f"{_T}.compare_revisions:compare_revisions"), _exec_budget)
+    def compare_revisions(self, old: str, new: str, render: bool = False) -> str | dict:
         raise NotImplementedError
 
     @_op(_tool(f"{_T}.edit_features:edit_feature"), _exec_budget)

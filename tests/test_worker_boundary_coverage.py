@@ -180,8 +180,7 @@ def _find_teeth(ws, tmp_path):
     # Seed a gear in the worker (the unit box has no teeth); a non-error reply
     # with the right count proves the worker's geometry was consulted.
     ws.execute(
-        "from build123d import *\n"
-        "show(spur_gear(module=4, teeth=24, thickness=10), 'gear')\n"
+        "from build123d import *\nshow(spur_gear(module=4, teeth=24, thickness=10), 'gear')\n"
     )
     r = json.loads(ws.find_teeth("gear"))
     assert "error" not in r and r["teeth"] == 24
@@ -232,6 +231,33 @@ def _mesh_holes(ws, tmp_path):
 def _inspect_part(ws, tmp_path):
     r = json.loads(ws.inspect_part("a"))
     assert "error" not in r and r["topology"]["solids"] == 1
+
+
+def _check_model(ws, tmp_path):
+    # check_model prefixes a digest line before the JSON report.
+    r = json.loads(ws.check_model("a").split("\n\n", 1)[1])
+    # The seeded unit box passes every structural/measured check with no failure.
+    assert r["status"] == "ok" and r["summary"]["conforms"] is True
+    assert r["measurements"]["volume"] > 0
+
+
+def _dfm_check(ws, tmp_path):
+    # dfm_check prefixes a digest line before the JSON report.
+    r = json.loads(ws.dfm_check("a", process="printing").split("\n\n", 1)[1])
+    assert r["process"] == "printing" and r["status"] in {"ok", "failed", "not_checked"}
+
+
+def _inspect_interference(ws, tmp_path):
+    # 'a' and 'b' are stacked boxes sharing the z=1 face: measured as touching,
+    # not interfering, so the check is exercised across the worker boundary.
+    # inspect_interference prefixes a digest line before the JSON report.
+    r = json.loads(ws.inspect_interference().split("\n\n", 1)[1])
+    assert r["status"] == "ok" and r["summary"]["pairs"] == 1
+
+
+def _compare_revisions(ws, tmp_path):
+    r = json.loads(ws.compare_revisions("a", "b"))
+    assert "error" not in r and "revisions" in r
 
 
 def _resolve(ws, tmp_path):
@@ -352,6 +378,10 @@ SESSION_STATEFUL_TOOLS = {
     "mesh_section": _mesh_section,
     "mesh_holes": _mesh_holes,
     "inspect_part": _inspect_part,
+    "check_model": _check_model,
+    "dfm_check": _dfm_check,
+    "inspect_interference": _inspect_interference,
+    "compare_revisions": _compare_revisions,
     "resolve": _resolve,
     "suggest_view_layout": _suggest_view_layout,
     "script": _script,

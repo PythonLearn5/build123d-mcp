@@ -501,6 +501,20 @@ def design_audit(epsilon: float = 0.1, max_params: int = 8) -> str:
     return _resolve_session().design_audit(epsilon, max_params)
 
 
+@mcp.tool(annotations=_READ_ONLY)
+def check_model(object_name: str = "", expect: str = "") -> str:
+    """Run a graded, *measured* verdict on a shape in one call — the unified check entry. Unlike validate() (is the solid well-formed?), this returns the full evidence a check needs: the pre-export validity gate, measured numbers (volume, area, bbox, topology), exact B-rep diagnostics (topology errors, self-intersections, boundary edges) and recognised feature counts (holes, hole patterns, bosses, countersinks), each tagged with its evidence tier (structural / measured / recognised), plus optional tolerance checks against a declared expectation. Every verdict is read off the geometry — never inferred from "the modelling code ran". Returns a one-line digest followed by JSON: {status: ok|failed|not_checked, conformance:[{requirement, status:PASS|FAIL|UNVERIFIED, tier, actual, expected?, hint?}], summary:{pass, fail, unverified, conforms}, measurements, features, diagnostics, note}. UNVERIFIED is NOT a pass (the check was out of scope or inconclusive). expect is optional inline JSON, e.g. expect='{"envelope_mm": {"x": [39, 41]}, "volume_mm3": [9000, 11000], "solid_count": 1}'; envelope_mm/volume_mm3 bands use max(0.1mm, 1%) tolerance, counts are exact, an unrecognised key is UNVERIFIED. object_name: named object from show() (default: current shape)."""
+    return _resolve_session().check_model(object_name, expect)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def inspect_interference(
+    object_name: str = "", against: str = "", fit: str = "", min_volume: float = 0.001
+) -> str:
+    """Exactly measure assembly interference / clearance across the session's named objects. Where validate() reports pairwise overlap within one shape and compare(kind='fit') answers one explicit pair, this scans every relevant pair: it computes the exact intersection volume and closest distance and classifies each pair as interfering / touching / clear / not_checked. A 0.3 mm air gap, an exact face contact and a wall-piercing overlap are distinguished by number, not by eye. object_name: scan this object against all others (default: all pairs among registered objects); against: restrict to the single pair object_name (or the current shape) vs against; fit: comma-separated intentional-contact whitelist 'a:b,c:d' (order-insensitive) — those pairs are reported but never counted as failures; min_volume: intersection volume (mm³) above which an overlap is a real interference rather than tolerance noise at a shared face (default 0.001). Returns a one-line digest followed by JSON: {status: ok|failed|not_checked, findings:[{code:"interference.overlap", severity:"error", message, refs:{a,b}, value, limit, unit, source}], pairs:[{a, b, overlap_volume, distance, status, allowed}], summary, note}."""
+    return _resolve_session().inspect_interference(object_name, against, fit, min_volume)
+
+
 # --- Experimental tools (off by default) ------------------------------------ #
 # verify_spec / suggest_spec are NOT registered at import — they are gated behind
 # --experimental / BUILD123D_EXPERIMENTAL and only wired in by
@@ -686,6 +700,42 @@ def analyze_printability(
         build_volume,
         bed_tol,
         min_feature,
+    )
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def dfm_check(
+    object_name: str = "",
+    process: str = "printing",
+    technology: str = "fdm",
+    material: str = "",
+    build_volume: str = "",
+    nozzle: float = 0.0,
+    layer_height: float = 0.0,
+    tools: str = "",
+    axes: int = 3,
+    turning: bool = False,
+    stock: str = "",
+    thickness: float = 0.0,
+    sheet_size: str = "",
+    pull: str = "",
+) -> str:
+    """Check a shape against manufacturability (DFM) rules for one process and return a unified report — the ported text-to-cad rule engine, acting on the live build123d B-rep. Unlike analyze_printability() (augura, FDM only), this covers four processes with one result contract. process: printing | cnc | sheet | molding. Per-process options (defaults apply when omitted): printing — technology ("fdm"|"sla"), nozzle, layer_height, build_volume ("X Y Z"); cnc — material, tools, axes (3/4/5), turning (bool), stock; sheet — thickness, sheet_size; molding — pull (parting direction), material. Returns a one-line digest followed by JSON: {process, status: ok|failed|not_checked, findings:[{code, severity, message, refs, value, limit, unit, source}], measurements, options, note}. A finding's value/limit/source lets the rule be traced and the fix justified. not_checked means the shape could not be measured (e.g. no solid); a rule that does not apply is never a failure. object_name: named object from show() (default: current shape)."""
+    return _resolve_session().dfm_check(
+        object_name,
+        process,
+        technology,
+        material,
+        build_volume,
+        nozzle,
+        layer_height,
+        tools,
+        axes,
+        turning,
+        stock,
+        thickness,
+        sheet_size,
+        pull,
     )
 
 
@@ -1105,6 +1155,15 @@ def diff_step(old: str, new: str, render: bool = False) -> str | list:
     return result
 
 
+@mcp.tool(annotations=_READ_ONLY)
+def compare_revisions(old: str, new: str, render: bool = False) -> str | list:
+    """Compare two revisions and attach any matching design-ledger context — diff_step() plus the session's version history. old/new are STEP paths or registered object names, exactly as diff_step accepts. Returns the diff_step report (adapted/orphaned/new features, measures, unchanged analytic faces, unclaimed planar offsets/tangential moves) with an extra revisions[] list: for each side that matches a recorded execute_file() revision (by source path or result name) it carries the row's revision index, UTC timestamp, SHA-256 source digest, snapshot name and key measures (volume, bbox) — so a diff is read next to which source revision produced it. render=True also returns specify-core's diff overlay image (orange modified, green added, red removed) from the same comparison. A registered object name takes precedence over an identical path string."""
+    result = _resolve_session().compare_revisions(old, new, render)
+    if isinstance(result, dict):
+        return [TextContent(type="text", text=result["report"]), *marshal_render_view(result)]
+    return result
+
+
 @mcp.tool(annotations=_MUTATING)
 def edit_feature(
     feature_id: str,
@@ -1513,6 +1572,90 @@ def build123d_repair_skill() -> str:
     return _load_raw("repair")
 
 
+@mcp.resource(
+    "build123d://skill/repair-loop",
+    mime_type="text/plain",
+    description="The b123d-repair-loop workflow skill: a closed repair loop that saves a valid baseline, iterates execute → validate → verify_spec, and enforces a regression gate so a repair cannot break an already-correct feature.",
+)
+def build123d_repair_loop_skill() -> str:
+    """b123d-repair-loop workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("repair-loop")
+
+
+@mcp.resource(
+    "build123d://skill/positioning",
+    mime_type="text/plain",
+    description="The b123d-positioning workflow skill: place, align and mate parts — which coordinate frame the numbers are in, .located() vs .moved(), primitive align pitfalls, joints, and numeric fit checks with align_check()/clearance().",
+)
+def build123d_positioning_skill() -> str:
+    """b123d-positioning workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("positioning")
+
+
+@mcp.resource(
+    "build123d://skill/project-layout",
+    mime_type="text/plain",
+    description="The b123d-project-layout workflow skill: a reproducible project layout — canonical model.py run with execute_file(), a named parameter block, parts/ modules, and provenance.",
+)
+def build123d_project_layout_skill() -> str:
+    """b123d-project-layout workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("project-layout")
+
+
+@mcp.resource(
+    "build123d://skill/dfm-printing",
+    mime_type="text/plain",
+    description="The b123d-dfm-printing skill: 3D-printing design rules per technology plus how to check a shape with dfm_check(process='printing').",
+)
+def build123d_dfm_printing_skill() -> str:
+    """b123d-dfm-printing workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("dfm-printing")
+
+
+@mcp.resource(
+    "build123d://skill/dfm-cnc",
+    mime_type="text/plain",
+    description="The b123d-dfm-cnc skill: CNC-machining design rules plus how to check a shape with dfm_check(process='cnc').",
+)
+def build123d_dfm_cnc_skill() -> str:
+    """b123d-dfm-cnc workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("dfm-cnc")
+
+
+@mcp.resource(
+    "build123d://skill/dfm-sheet",
+    mime_type="text/plain",
+    description="The b123d-dfm-sheet skill: sheet-metal design rules plus how to check a shape with dfm_check(process='sheet').",
+)
+def build123d_dfm_sheet_skill() -> str:
+    """b123d-dfm-sheet workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("dfm-sheet")
+
+
+@mcp.resource(
+    "build123d://skill/dfm-molding",
+    mime_type="text/plain",
+    description="The b123d-dfm-molding skill: injection-molding design rules plus how to check a shape with dfm_check(process='molding').",
+)
+def build123d_dfm_molding_skill() -> str:
+    """b123d-dfm-molding workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw
+
+    return _load_raw("dfm-molding")
+
+
 @mcp.tool(annotations=_MUTATING)
 def install_skill(target: str = "claude", force: bool = False, skill: str = "modeling") -> str:
     """Copy a b123d workflow skill into the current project.
@@ -1526,6 +1669,10 @@ def install_skill(target: str = "claude", force: bool = False, skill: str = "mod
       - modeling  → build 3D parts/assemblies (incl. from technical drawings)
       - edit      → modify existing build123d code and verify geometry deltas
       - repair    → repair a solid that fails the validity gate
+      - repair-loop → closed repair loop with a regression gate
+      - positioning → place, align and mate parts; numeric fit checks
+      - project-layout → reproducible project structure and execute_file()
+      - dfm-printing / dfm-cnc / dfm-sheet / dfm-molding → design rules + dfm_check()
     target: one of "claude" (default), "agents-md", "cursor", "windsurf"
       - claude     → .claude/skills/<skill-dir>/SKILL.md  (Claude Code)
       - agents-md  → AGENTS.md  (Codex CLI, Antigravity, GitHub Copilot, Cline)

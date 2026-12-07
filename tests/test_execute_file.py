@@ -40,6 +40,36 @@ def test_execute_file_promotes_clean_model_with_provenance(tmp_path):
     assert json.loads(session_state(session))["source_provenance"]["sha256"] == digest
 
 
+def test_execute_file_records_design_history(tmp_path):
+    session = Session()
+    path, code, digest = _source(tmp_path, "from build123d import *\nresult = Box(4, 3, 2)\n")
+
+    report = json.loads(execute_file_code(session, code, path, digest, snapshot="rev-1"))
+
+    assert report["ok"] is True
+    history = session.design_history
+    assert len(history) == 1
+    row = history[0]
+    assert row["path"] == path and row["sha256"] == digest
+    assert row["result_name"] == "current_shape" and row["snapshot"] == "rev-1"
+    assert row["volume"] == pytest.approx(24) and row["bbox"] == [4.0, 3.0, 2.0]
+    assert row["time"]  # an ISO timestamp was stamped
+    # The ledger is surfaced to clients through session_state().
+    assert json.loads(session_state(session))["history"] == history
+
+
+def test_failed_execute_file_leaves_no_design_history(tmp_path):
+    session = Session()
+    path, code, digest = _source(
+        tmp_path, "from build123d import *\nresult = Box(4, 3, 2)\nraise RuntimeError('boom')\n"
+    )
+
+    report = json.loads(execute_file_code(session, code, path, digest))
+
+    assert report["ok"] is False and report["rolled_back"] is True
+    assert session.design_history == []
+
+
 def test_incremental_execute_invalidates_source_provenance(tmp_path):
     session = Session()
     path, code, digest = _source(tmp_path, "from build123d import *\nresult = Box(4, 3, 2)\n")

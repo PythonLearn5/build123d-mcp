@@ -655,6 +655,10 @@ def test_mcp_lists_all_tools():
         "install_skill",
         "suggest_view_layout",
         "analyze_printability",
+        "check_model",
+        "dfm_check",
+        "inspect_interference",
+        "compare_revisions",
     }
     # Experimental tools must NOT appear without the flag (#362).
     assert "verify_spec" not in names and "suggest_spec" not in names

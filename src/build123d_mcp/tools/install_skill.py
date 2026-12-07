@@ -1,10 +1,9 @@
 """install_skill — write a b123d workflow skill to a project's agent config.
 
-Four skills are available:
-  drawing   → b123d-drawing  (multi-view engineering drawings from geometry)
-  modeling  → b123d-modeling (build 3D parts/assemblies via the MCP session)
-  edit      → b123d-edit     (modify existing build123d code and verify deltas)
-  repair    → b123d-repair   (repair a solid that fails the validity gate)
+Skills are available by name (see ``SKILLS`` below): drawing, modeling, edit,
+repair, positioning, project-layout, repair-loop, and the four DFM process
+skills (dfm-printing, dfm-cnc, dfm-sheet, dfm-molding). The default is
+"modeling".
 
 Supports four targets:
   claude     → .claude/skills/<skill-dir>/SKILL.md
@@ -56,6 +55,65 @@ SKILLS = {
             "export-gate verification"
         ),
         # No path affinity — the rule is routed by description (agent-requested).
+        "cursor_globs": "",
+    },
+    "repair-loop": {
+        "dir": "b123d-repair-loop",
+        "cursor_description": (
+            "Closed-loop CAD repair workflow: iterate execute → validate → verify_spec "
+            "with a saved valid baseline and a regression gate, so a repair that fixes "
+            "one defect cannot silently break an already-correct feature"
+        ),
+        # No path affinity — the rule is routed by description (agent-requested).
+        "cursor_globs": "",
+    },
+    "positioning": {
+        "dir": "b123d-positioning",
+        "cursor_description": (
+            "Assembly positioning, alignment and mating workflow for build123d: which "
+            "frame numbers are in, .located() vs .moved(), joint types, and numeric "
+            "fit checks via align_check()/clearance()"
+        ),
+        "cursor_globs": "",
+    },
+    "project-layout": {
+        "dir": "b123d-project-layout",
+        "cursor_description": (
+            "build123d-mcp project layout conventions: canonical model.py, a named "
+            "parameter block, parts/ modules, and execute_file() provenance"
+        ),
+        "cursor_globs": "",
+    },
+    "dfm-printing": {
+        "dir": "b123d-dfm-printing",
+        "cursor_description": (
+            "Design-for-3D-printing workflow: design rules per technology, then check a "
+            "build123d shape with dfm_check(process='printing')"
+        ),
+        "cursor_globs": "",
+    },
+    "dfm-cnc": {
+        "dir": "b123d-dfm-cnc",
+        "cursor_description": (
+            "Design-for-CNC-machining workflow: tooling and geometry rules, then check a "
+            "build123d shape with dfm_check(process='cnc')"
+        ),
+        "cursor_globs": "",
+    },
+    "dfm-sheet": {
+        "dir": "b123d-dfm-sheet",
+        "cursor_description": (
+            "Design-for-sheet-metal workflow: bend and thickness rules, then check a "
+            "build123d shape with dfm_check(process='sheet')"
+        ),
+        "cursor_globs": "",
+    },
+    "dfm-molding": {
+        "dir": "b123d-dfm-molding",
+        "cursor_description": (
+            "Design-for-injection-molding workflow: draft and wall rules, then check a "
+            "build123d shape with dfm_check(process='molding')"
+        ),
         "cursor_globs": "",
     },
 }

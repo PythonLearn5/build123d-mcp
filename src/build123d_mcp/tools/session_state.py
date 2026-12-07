@@ -81,4 +81,5 @@ def session_state(session) -> str:
     state["variables"] = _namespace_summary(session.namespace)
     state["geometry_refs"] = dict(getattr(session, "geometry_refs", {}))
     state["source_provenance"] = getattr(session, "source_provenance", None)
+    state["history"] = list(getattr(session, "design_history", []))
     return json.dumps(state, indent=2)

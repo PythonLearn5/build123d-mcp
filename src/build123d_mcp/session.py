@@ -55,6 +55,16 @@ _INJECTED = frozenset(
         "safe_fuse",
         "safe_cut",
         "clean_shape",
+        # Exact geometry diagnostics + the DFM rule engine: a check measures the
+        # B-rep itself, not whether the modelling code happened to run. Ported
+        # from text-to-cad (MIT) — the *evidence* behind check_model()/dfm_check().
+        "diagnose",
+        "is_sound",
+        "topology_errors",
+        "self_intersections",
+        "overlap_volume",
+        "closest_points",
+        "dfm_check",
     }
 )
 
@@ -100,6 +110,10 @@ class Session:
         self.geometry_refs: dict[str, Any] = {}
         self.source_provenance: dict[str, str] | None = None
         self.execute_history: list[str] = []
+        # Version ledger: one row per successful execute_file() (a source-backed
+        # revision), appending SHA + snapshot + key measures. Exposed by
+        # session_state() as history[] so a session's design lineage is inspectable.
+        self.design_history: list[dict[str, Any]] = []
         # Live-viewer delta tracking: name -> id(shape) at the last delta pull,
         # used to identity-diff changed shapes (see worker._op_pull_viewer_deltas).
         self._viewer_baseline: dict[str, int] = {}
@@ -947,6 +961,89 @@ class Session:
             return _impl(shape, fix=fix)
 
         self.namespace["clean_shape"] = clean_shape
+
+        # --- Exact geometry diagnostics + DFM engine ------------------------- #
+        # These measure the geometry itself (B-rep / DFM rules), not whether the
+        # modelling code ran, so a script can assert on real numbers instead of
+        # inferring success from "no exception". Ported from text-to-cad (MIT).
+        # Each defaults to the current shape when shape is None.
+
+        def diagnose(shape: Any = None) -> dict:
+            """Structural diagnosis → dict (brep_valid, sound, topology_errors,
+            self_intersections, boundary_edges). A None value means the kernel could
+            not complete that check — reported as inconclusive, never as a pass."""
+            from build123d_mcp.diagnostics import diagnose as _impl
+
+            return _impl(_resolve(shape, "diagnose"))
+
+        self.namespace["diagnose"] = diagnose
+
+        def is_sound(shape: Any = None) -> bool:
+            """The boolean kernel's argument check on the shape (BRepCheck-valid +
+            no self-intersection + no too-small edges) — what a fuse/cut demands of
+            an operand. Raises when the check is inconclusive rather than guessing."""
+            from build123d_mcp.diagnostics import is_sound as _impl
+
+            return _impl(_resolve(shape, "is_sound"))
+
+        self.namespace["is_sound"] = is_sound
+
+        def topology_errors(shape: Any = None) -> list:
+            """BRepCheck faults → [{code, entities}] (OCCT status names); [] when the
+            B-rep is valid. entities are affected sub-shapes you can inspect/render."""
+            from build123d_mcp.diagnostics import topology_errors as _impl
+
+            return _impl(_resolve(shape, "topology_errors"))
+
+        self.namespace["topology_errors"] = topology_errors
+
+        def self_intersections(shape: Any = None) -> list:
+            """Explicit boolean self-intersection → [{code, entities}]; [] when none.
+            Distinct from topology_errors: a self-intersecting B-rep can be topologically
+            valid yet rejected by boolean operands and strict mesh consumers."""
+            from build123d_mcp.diagnostics import self_intersections as _impl
+
+            return _impl(_resolve(shape, "self_intersections"))
+
+        self.namespace["self_intersections"] = self_intersections
+
+        def overlap_volume(a: Any, b: Any) -> float:
+            """Intersection volume (mm³) of two positively-oriented solids (or
+            compounds of them); 0.0 when they only touch. The exact interference
+            figure for mated parts — no boolean needed at the call site."""
+            from build123d_mcp.diagnostics import overlap_volume as _impl
+
+            return _impl(a, b)
+
+        self.namespace["overlap_volume"] = overlap_volume
+
+        def closest_points(a: Any, b: Any) -> dict:
+            """Minimum set distance and one minimizing pair → {"distance", "point_a",
+            "point_b"}. Solid interiors count: contact, overlap and containment all
+            give distance 0 (this is NOT penetration depth)."""
+            from build123d_mcp.diagnostics import closest_points as _impl
+
+            return _impl(a, b)
+
+        self.namespace["closest_points"] = closest_points
+
+        def dfm_check(shape: Any = None, process: str = "printing", **options: Any) -> dict:
+            """Run the DFM rule engine for `process` (printing/cnc/sheet/molding) on a
+            shape → the contract dict (status, findings[], measurements, note, options).
+            options are that process's own — technology=, build_volume=, nozzle= for
+            printing; material=, tools=, axes=, turning=, stock= for cnc; thickness=,
+            sheet_size= for sheet; pull=, material= for molding. shape defaults to the
+            current shape. status is failed if any finding is an error."""
+            from build123d_mcp.dfm import check as _impl
+
+            report = _impl(_resolve(shape, "dfm_check"), process, **options)
+            print(
+                f"dfm_check [{report['process']}]: {report['status']}, "
+                f"{len(report['findings'])} finding(s)"
+            )
+            return report
+
+        self.namespace["dfm_check"] = dfm_check
 
     def _shape_summary(self, shape) -> dict | None:
         """Pull volume/bbox/topology from a shape; None if anything errors."""
