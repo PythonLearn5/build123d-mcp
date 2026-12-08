@@ -1,92 +1,74 @@
-# ADR 0003 — CAD session identity is an out-of-band handle, not the MCP protocol session
+# ADR 0003 —— CAD 会话身份是带外（out-of-band）句柄，而非 MCP 协议会话
 
-- **Status:** Accepted
-- **Date:** 2026-08-05
-- **Issue:** #428 (SDK v2 migration scope); supersedes the "multi-tenant isolation is
-  the embedder's job" position in [ADR 0001](0001-worker-ipc-concurrency.md)
+- **状态：** 已接受
+- **日期：** 2026-08-05
+- **议题：** #428（SDK v2 迁移范围）；取代
+  [ADR 0001](0001-worker-ipc-concurrency.md) 中"多租户隔离是嵌入方的职责"的立场
 
-## Context
+## 背景
 
-Two different things are called a "session":
+有两种不同的东西都被称作 "session"：
 
-1. **The MCP protocol session.** Streamable HTTP can issue an `Mcp-Session-Id` at
-   initialize which the client echoes on later requests. It describes a *connection*.
-2. **The CAD session.** The build123d namespace — imports, variables,
-   `current_shape`, `objects`, snapshots — living in a `WorkerSession` subprocess.
-   It describes a user's *work in progress*.
+1. **MCP 协议会话。** 可流式 HTTP 可以在 initialize 时签发一个 `Mcp-Session-Id`，客户端在后续
+   请求中回显它。它描述的是一条 *连接*。
+2. **CAD 会话。** build123d 命名空间 —— 导入、变量、`current_shape`、`objects`、快照 —— 存活于
+   一个 `WorkerSession` 子进程中。它描述的是一个用户的 *进行中的工作*。
 
-Until now these were fully decoupled and the CAD session was process-global:
-`_resolve_session()` returned a module-level singleton, so every HTTP client shared
-one namespace. The `WorkerSession` pipe lock (ADR 0001) made that *safe* — replies
-never mispair — but not *isolated*: one client's `reset()` destroyed another's model.
+至此为止这两者完全解耦，且 CAD 会话是进程全局的：`_resolve_session()` 返回一个模块级单例，
+因此每个 HTTP 客户端共享同一个命名空间。`WorkerSession` 的管道锁（ADR 0001）让这种共享变得
+*安全* —— 应答绝不会错配 —— 但并不 *隔离*：一个客户端的 `reset()` 会摧毁另一个客户端的模型。
 
-ADR 0001 recorded per-tenant isolation as the embedder's job. That was right when
-there was no hosting story; it stopped being right once one was planned.
+ADR 0001 曾把按租户隔离记录为嵌入方的职责。在还没有托管方案时那是对的；一旦规划了托管方案，
+它就不再正确。
 
-## Decision
+## 决定
 
-A CAD session is identified by an opaque handle carried in the **`Mcp-Cad-Session`
-HTTP header**, resolved by `CadSessionMiddleware` into a per-handle `WorkerSession`
-held in a `SessionRegistry`.
+CAD 会话由一个不透明的句柄标识，该句柄承载于 **`Mcp-Cad-Session` HTTP 头** 中，由
+`CadSessionMiddleware` 解析成一个按句柄的 `WorkerSession`，存放于一个 `SessionRegistry` 中。
 
-**The handle is supplied from outside the MCP client** — by an auth gateway mapping
-authenticated identity to a stable handle, or pasted into a client's static server
-config. It is never issued to the client by us.
+**句柄由 MCP 客户端之外提供** —— 或由一个把已认证身份映射到稳定句柄的认证网关提供，或被粘贴
+进客户端的静态服务器配置中。它从不由我们签发给客户端。
 
-Sessions are **created on first sight of a handle**, capped by `--max-sessions`, and
-evicted after `--session-idle-timeout` seconds of inactivity. A request with no
-header falls back to the shared singleton, so existing deployments are unaffected.
+会话在 **首次见到某个句柄时创建**，受 `--max-sessions` 限制，并在 `--session-idle-timeout` 秒
+不活跃后被驱逐。不带该头的请求回落到共享单例，因此现有部署不受影响。
 
-## Why not the MCP protocol session id
+## 为什么不用 MCP 协议会话 id
 
-It is the only identity mechanism MCP clients handle automatically, which makes it
-tempting. Rejected because:
+它是 MCP 客户端会自动处理的唯一身份机制，因此很诱人。拒绝的原因：
 
-- **It dies on reconnect.** A new protocol session means a new identity, so a
-  transport blip silently discards a half-built model and hands back an empty
-  namespace. A gateway-issued handle is stable across reconnects.
-- **It couples lifetime to connection lifetime.** CAD sessions are expensive
-  (a subprocess with the OCC kernel loaded); protocol sessions are cheap and
-  numerous. Binding them gives unbounded subprocess fan-out with no eviction policy.
-- **It reintroduces hidden affinity.** Requests would depend on protocol-managed
-  session state that a load balancer cannot see, which is precisely what #428 set
-  out to avoid.
+- **它在重连时即死。** 一个新的协议会话意味着一个新身份，因此一次传输抖动就会静默丢弃一个建到
+  一半的模型，并交回一个空的命名空间。网关签发的句柄在重连之间是稳定的。
+- **它把生命周期耦合到连接生命周期。** CAD 会话很昂贵（一个加载了 OCC 内核的子进程）；
+  协议会话廉价且数量众多。把二者绑定会导致无界的子进程扇出，且没有驱逐策略。
+- **它重新引入了隐藏的亲和性。** 请求将依赖于协议管理的、负载均衡器看不见的会话状态，而这正是
+  #428 着力要避免的。
 
-Using it would also require turning off `stateless_http`, which we keep on
-deliberately: session identity is ours, not the transport's.
+使用它还会要求关闭 `stateless_http`，而我们有意保持它开启：会话身份是我们的，不是传输层的。
 
-## Why a header and not a tool argument
+## 为什么用头而非工具参数
 
-A tool argument lives in the JSON-RPC body. **A session-aware load balancer cannot
-route on it without parsing MCP.** A header is visible to every intermediary — which
-is the same reason the 2026-07-28 protocol puts its own routing metadata
-(`MCP-Method`, `MCP-Name`, `MCP-Param-*`) in headers.
+工具参数位于 JSON-RPC 正文中。**一个会话感知的负载均衡器无法在不解析 MCP 的情况下据其路由。**
+头对每个中间环节都可见 —— 这也是 2026-07-28 协议把它自己的路由元数据
+（`MCP-Method`、`MCP-Name`、`MCP-Param-*`）放进头中的同一原因。
 
-It also avoids changing 38 tool signatures, the worker wire, and every docstring,
-and keeps session plumbing out of the model's prompt surface.
+它还避免了修改 38 个工具签名、worker 线格式与每个 docstring，并把会话管道排除在模型的提示面之外。
 
-## Why create-on-first-use rather than an explicit create call
+## 为什么用首次使用时创建，而非一个显式的 create 调用
 
-A `create_session` tool returning a handle cannot work: the model can read a token
-out of a tool result, but attaching it to subsequent HTTP headers is transport-level
-behaviour, and **nothing in MCP lets a server ask a client to adopt a custom
-header**. So a gateway-injected or statically configured handle is *always* unknown
-to the server on that client's first request; rejecting unknown handles would mean
-rejecting every client's first call.
+一个返回句柄的 `create_session` 工具行不通：模型可以从工具结果中读出一个令牌，但把它附加到后续的
+HTTP 头上属于传输层行为，而且 **MCP 中没有任何东西能让服务器要求客户端采用一个自定义头**。
+因此，网关注入的或静态配置的句柄在该客户端首次请求时对服务器 *总是* 未知的；拒绝未知句柄就意味着
+拒绝每个客户端的首次调用。
 
-The cost is that a typo'd handle silently allocates a session. That is bounded by
-the session cap and the idle TTL rather than by rejection.
+代价是一个打错的句柄会静默分配一个会话。这由会话上限与空闲 TTL 来限界，而非靠拒绝。
 
-## Consequences
+## 后果
 
-- **We do not authenticate handles.** Anyone who can reach the port and guess a
-  handle gets that namespace. Handles are `secrets.token_urlsafe` so guessing is
-  impractical, but the real control is an auth gateway in front. The CLI says so at
-  startup.
-- **Handles are process-local.** Running more than one server process requires a
-  session-aware load balancer keyed on the header; there is no shared session store,
-  deliberately.
-- **Eviction is visible to users.** A client returning after its TTL expires gets a
-  fresh, empty session under the same handle rather than an error, since the
-  alternative — failing the request — is not something a client can act on.
-- **Stdio is untouched.** One client, one namespace, no registry, no middleware.
+- **我们不认证句柄。** 任何能到达端口并猜出句柄的人都会得到那个命名空间。句柄是
+  `secrets.token_urlsafe`，因此猜测不切实际，但真正的控制是在前面放置一个认证网关。CLI 在启动时会
+  说明这一点。
+- **句柄是进程局部的。** 运行多于一个服务器进程需要一个以该头为键的会话感知负载均衡器；
+  有意地没有共享会话存储。
+- **驱逐对用户可见。** 一个在其 TTL 过期后返回的客户端会在同一句柄下得到一个全新的空会话，而非
+  一个错误，因为其替代方案 —— 让请求失败 —— 不是客户端能据以行动的。
+- **stdio 不受影响。** 一个客户端，一个命名空间，无注册表，无中间件。

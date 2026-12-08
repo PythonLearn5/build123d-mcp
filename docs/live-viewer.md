@@ -1,105 +1,89 @@
-# Live session viewer
+# 实时会话查看器
 
-Stream the build123d session's geometry to an interactive 3D viewer over a Unix
-domain socket (UDS), so a human can watch and rotate the model while an agent
-drives the MCP server. The agent keeps getting its fixed-viewpoint `render_view`
-PNGs; the human gets a live view that updates as the session changes.
+通过 Unix 域套接字（UDS）把 build123d 会话的几何流式传输到一个交互式 3D 查看器，
+让人可以在 agent 驱动 MCP 服务器时观看并旋转模型。agent 照常获得其固定视角的
+`render_view` PNG；人则获得一个随会话变化实时更新的视图。
 
-This page documents the **server-side publisher** (the UDS interface). A native
-viewer window is a separate, optional consumer. A minimal stdlib example ships in
-[`examples/live_viewer_client.py`](../examples/live_viewer_client.py), and a richer
-graphical viewer can be built on top of the same protocol.
+本页记录 **服务器端发布者**（UDS 接口）。原生查看器窗口是一个独立的、可选的消费端。
+一个极简的 stdlib 示例随仓库提供：
+[`examples/live_viewer_client.py`](../examples/live_viewer_client.py)，更丰富的图形化
+查看器可基于同一协议构建。
 
-## Enabling it
+## 启用方式
 
-Start the server with a socket path:
+以套接字路径启动服务器：
 
 ```bash
 build123d-mcp --viewer-socket /tmp/b123d.sock
-# or
+# 或
 BUILD123D_VIEWER_SOCKET=/tmp/b123d.sock build123d-mcp
 ```
 
-POSIX only (uses `AF_UNIX`). When the flag is absent the feature is fully inert
-and a pure agent run pays nothing. When the flag is set, the server keeps a
-current cache of the scene (tessellating changed shapes after each mutating
-tool), so a viewer attaching at any time, early or late, gets a correct
-full-scene dump; broadcasting to zero clients is a no-op.
+仅限 POSIX（使用 `AF_UNIX`）。未设置该标志时此功能完全休眠，纯 agent 运行不付出任何代价。
+设置该标志后，服务器会保留当前场景的缓存（在每次变动几何的工具调用后对发生变化的形状做网格化），
+因此任何时刻接入的查看器 —— 无论早晚 —— 都能拿到一份正确的全场景快照；向零个客户端广播是空操作。
 
-Try it with the bundled example consumer:
+用随附的示例消费端试用：
 
 ```bash
 python examples/live_viewer_client.py /tmp/b123d.sock
-# add --save-dir DIR to also write each shape's glb to disk
+# 加上 --save-dir DIR 可同时把每个形状的 glb 写入磁盘
 ```
 
-## How it works
+## 工作原理
 
-- The publisher runs in the **server** process on a background daemon thread. It
-  never blocks the agent: broadcasts append to bounded per-client buffers, and a
-  slow client has its oldest whole queued frames dropped rather than stalling
-  the producer. Each client's backlog is limited to 256 frames and to
-  `--viewer-max-client-bytes` (env `BUILD123D_VIEWER_MAX_CLIENT_BYTES`, default
-  256 MiB) of retained frame bytes, counting a partially sent frame in full.
-  The on-connect scene dump is exempt from the frame-count limit but not the
-  byte limit: if the dump, or any single frame, does not fit, that viewer is
-  disconnected and the server logs the reason to stderr. Raise the limit for
-  very large scenes. Only the publisher's loop thread closes viewer sockets.
-- After each geometry-mutating tool (`execute`, `reset`, `restore_snapshot`,
-  `import_cad_file`, `load_part`), the server asks the worker for **per-shape
-  deltas**. Only the shapes whose identity changed are tessellated, via the same
-  bounded, hard-killable out-of-process path `render_view` uses, and encoded to
-  glTF-binary (glb) with a small self-contained writer (no extra dependency, no
-  OCC/VTK in the encode step).
-- A viewer that connects mid-session receives `HELLO` followed by an `UPSERT` for
-  every shape currently in the scene, so a late attach is correct.
-- If the worker is restarted (e.g. after an `execute` timeout), the publisher
-  emits `RESET` so clients clear their now-stale scene.
-- While a viewer is configured, the server keeps one encoded glb per named shape
-  (the cache that serves the on-connect dump), so the scene's geometry is held
-  twice: as OCC geometry in the worker and as glb bytes in the server. For
-  typical CAD parts this is negligible.
+- 发布者运行在 **服务器** 进程中的一个后台守护线程上。它绝不阻塞 agent：广播以追加方式写入
+  每个客户端的有界缓冲区，慢客户端会丢弃其最旧的整帧排队帧，而不是拖住生产者。每个客户端的
+  积压限制为 256 帧，且保留帧字节数不超过 `--viewer-max-client-bytes`
+  （环境变量 `BUILD123D_VIEWER_MAX_CLIENT_BYTES`，默认 256 MiB），部分发送的帧按整帧计入。
+  连接时的场景快照不受帧数限制，但受字节限制：如果该快照或任何单帧放不下，该查看器会被断开，
+  服务器把原因记录到 stderr。对于超大场景请调高该限制。只有发布者的循环线程会关闭查看器套接字。
+- 在每次变动几何的工具（`execute`、`reset`、`restore_snapshot`、`import_cad_file`、`load_part`）
+  之后，服务器向 worker 索取 **逐形状增量**。只有身份发生变化的形状会被网格化，走的是与
+  `render_view` 相同的、有界且可硬杀死的进程外路径，并用一个小型自包含写入器编码为
+  glTF-binary（glb）（不引入额外依赖，编码步骤中不使用 OCC/VTK）。
+- 在会话中途连接的查看器会先收到 `HELLO`，随后收到当前场景中每个形状的 `UPSERT`，
+  因此晚接入也是正确的。
+- 如果 worker 被重启（例如在一次 `execute` 超时之后），发布者会发出 `RESET`，
+  让客户端清空其已过期的场景。
+- 当配置了查看器时，服务器为每个命名形状保留一份编码后的 glb（即服务于连接时快照的缓存），
+  因此场景几何被保存了两份：worker 中的 OCC 几何，以及服务器中的 glb 字节。对典型 CAD 零件
+  而言这可以忽略不计。
 
-Updates are per-tool-call, not per-`show()`: the viewer reflects the session state
-after each MCP call, which is the granularity a human reviewer watches at.
+更新是按工具调用、而非按 `show()` 触发的：查看器反映的是每次 MCP 调用之后的会话状态，
+这正是人做审查时所关注的粒度。
 
-## Wire protocol
+## 线协议
 
-Length-prefixed frames:
+带长度前缀的帧：
 
 ```
 [u32 BE json_len][json header (utf-8)][u32 BE bin_len][binary payload]
 ```
 
-The JSON header is `{type, session_id, seq, name?, units:"mm"}`, where `seq` is
-monotonic per publisher. Event types:
+JSON 头为 `{type, session_id, seq, name?, units:"mm"}`，其中 `seq` 对每个发布者单调递增。
+事件类型：
 
-| type     | payload      | meaning                                              |
+| type     | payload      | 含义                                                  |
 |----------|--------------|------------------------------------------------------|
-| `HELLO`  | none         | sent first on connect; carries `session_id`          |
-| `UPSERT` | binary glb   | add or replace the named shape with this mesh        |
-| `REMOVE` | none         | remove the named shape from the scene                |
-| `RESET`  | none         | clear the whole scene (worker restarted / `reset()`) |
+| `HELLO`  | 无           | 连接时首先发送；携带 `session_id`                     |
+| `UPSERT` | 二进制 glb   | 用该网格添加或替换命名形状                            |
+| `REMOVE` | 无           | 从场景中移除命名形状                                  |
+| `RESET`  | 无           | 清空整个场景（worker 重启 / `reset()`）               |
 
-The `UPSERT` payload is a standard binary glTF (glb) of a single shape, readable
-by three.js' `GLTFLoader`, `trimesh`, `pyvista`, Blender, etc. Vertices are in
-world-space millimetres.
+`UPSERT` 的 payload 是单个形状的标准二进制 glTF（glb），可被 three.js 的 `GLTFLoader`、
+`trimesh`、`pyvista`、Blender 等读取。顶点位于世界坐标系，单位为毫米。
 
-A minimal client reads a frame as: read 4 bytes → `json_len`; read `json_len`
-bytes → header; read 4 bytes → `bin_len`; read `bin_len` bytes → payload. See
-`examples/live_viewer_client.py` for a complete, dependency-free reader.
+一个极简客户端读取一帧的方式为：读 4 字节 → `json_len`；读 `json_len` 字节 → 头；
+读 4 字节 → `bin_len`；读 `bin_len` 字节 → payload。完整的、无依赖的读取器见
+`examples/live_viewer_client.py`。
 
-## Scope and limitations
+## 范围与限制
 
-- POSIX only (AF_UNIX). A remote or headless host would need a UDS to WebSocket
-  or TCP bridge, which is not included here.
-- Per-shape deltas are detected by object identity. A shape mutated in place
-  without re-registering it via `show()` keeps its identity and is not re-sent
-  until the next `show()` rebinds the name (the established "re-show after edit"
-  convention).
-- The socket is created with mode 0600, so only the server's user can connect.
-  The publisher also runs in the server process, outside the sandboxed
-  `execute()` worker, so under the default sandbox user code cannot reach the
-  socket. Starting the server with `--no-sandbox` or `--allow-all-imports` lifts
-  the import allowlist, so worker code could then connect like any local process.
-  The 0600 permission stays as the backstop.
+- 仅限 POSIX（AF_UNIX）。远程或无头主机需要 UDS 到 WebSocket 或 TCP 的桥接，此处不包含。
+- 逐形状增量按对象身份检测。就地修改某个形状而未通过 `show()` 重新注册它，其身份不变，
+  因此在下一次 `show()` 重新绑定该名称（即既定的"编辑后重新 show"约定）之前不会被重新发送。
+- 套接字以 0600 模式创建，因此只有服务器所属用户能连接。发布者也运行在服务器进程中，
+  位于沙箱化的 `execute()` worker 之外，因此在默认沙箱下用户代码无法触达该套接字。
+  以 `--no-sandbox` 或 `--allow-all-imports` 启动服务器会解除导入白名单，此时 worker 代码
+  就能像任何本地进程一样连接。0600 权限始终作为兜底。

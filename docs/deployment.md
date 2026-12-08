@@ -7,7 +7,7 @@
 > 相关文档：
 > - [项目总览](project-overview.md) — 定位与使用方式
 > - [架构文档](architecture.md) — 传输模式与进程模型（§3、§8）
-> - [安全模型](../security.md) — 沙箱与信任边界
+> - [安全模型](security.md) — 沙箱与信任边界
 > - [Live Viewer](live-viewer.md) — 实时查看器（POSIX）
 
 ---

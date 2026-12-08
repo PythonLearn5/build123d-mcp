@@ -7,10 +7,10 @@
 > - [项目总览](project-overview.md) — 定位与使用方式
 > - [项目结构](project-structure.md) — 目录布局与逐文件说明
 > - [项目能力](capabilities.md) — 工具清单与能力详解
-> - [安全模型](../security.md) — 沙箱与信任边界
+> - [安全模型](security.md) — 沙箱与信任边界
 > - [Live Viewer](live-viewer.md) — 实时查看器协议
 > - [ADR 0001](adr/0001-worker-ipc-concurrency.md) · [ADR 0002](adr/0002-worker-subprocess-crash-containment.md) · [ADR 0003](adr/0003-http-cad-session-handles.md)
-> - 权威工具参考（面向 LLM）：[llms.md](../llms.md)
+> - 权威工具参考（面向 LLM）：[llms.md](llms.md)
 
 ---
 

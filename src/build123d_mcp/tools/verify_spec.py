@@ -4,7 +4,7 @@ Composes existing checkers (validity gate, measure, feature recognition, paramet
 extraction) into a single conformance report. Each requirement is tagged PASS /
 FAIL / UNVERIFIED and carries the *tier* of evidence behind it. The report proves
 requested-vs-built for geometry-checkable requirements only and never claims the
-design is "correct" — see docs/design-conformance-proposal.md (#335).
+design is "correct" — see docs/design-notes/design-conformance-proposal.md (#335).
 
 Scope: envelope, solid count/validity, volume, hole/hole-pattern/boss/countersink
 features, material_at_point and wall_thickness_at probes, top-level numeric parameter

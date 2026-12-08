@@ -89,13 +89,12 @@ build123d-mcp/
 ├── examples/                   # 示例
 │   ├── live_viewer_client.py   # Live Viewer 最小客户端
 │   └── live_viewer_pyvista.py  # PyVista 图形查看器
-├── docs/                       # 文档
+├── docs/                       # 文档（含 llms.md 面向 LLM 的完整工具参考）
 ├── scripts/                    # 脚本
 ├── .mcp.json                   # MCP 服务器配置（Claude Code 等）
 ├── .vscode/mcp.json            # VS Code MCP 配置
 ├── pyproject.toml              # 项目元数据和依赖
 ├── server.json                 # MCP 服务器描述（注册表）
-├── llms.md                     # 面向 LLM 的完整工具参考
 ├── README.md                   # 项目说明
 └── CLAUDE.md                   # Claude Code 指导
 ```

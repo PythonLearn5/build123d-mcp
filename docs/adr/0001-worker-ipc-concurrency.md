@@ -1,64 +1,51 @@
-# ADR 0001 — WorkerSession IPC is serialised; multi-tenant isolation is the embedder's job
+# ADR 0001 —— WorkerSession 的 IPC 被串行化；多租户隔离是嵌入方（embedder）的职责
 
-- **Status:** Accepted
-- **Date:** 2026-06-28
-- **Issue:** #322 (concurrency bug); context from #268/#272 (HTTP transport)
+- **状态：** 已接受
+- **日期：** 2026-06-28
+- **议题：** #322（并发缺陷）；背景来自 #268/#272（HTTP 传输）
 
-## Context
+## 背景
 
-`server.py` resolves every tool call to a `WorkerSession` (`worker.py`), a
-parent-side proxy that talks to a persistent worker subprocess (see
-[ADR 0002](0002-worker-subprocess-crash-containment.md)) over a single
-`multiprocessing.Pipe`. The session is *stateful by design*: the namespace,
-named objects, and snapshots accumulate across calls — that persistence is the
-product's core value.
+`server.py` 把每次工具调用都解析到一个 `WorkerSession`（`worker.py`）—— 一个父进程侧的代理，
+它通过单条 `multiprocessing.Pipe` 与一个持久的 worker 子进程通信（见
+[ADR 0002](0002-worker-subprocess-crash-containment.md)）。该会话 *在设计上是有状态的*：命名空间、
+命名对象与快照在调用之间累积 —— 这种持久性正是产品的核心价值。
 
-Two facts collide under the HTTP transport (`--transport http`, added in
-#268/#272):
+在 HTTP 传输下（`--transport http`，于 #268/#272 加入），有两个事实发生冲突：
 
-1. **One shared session.** With no per-request middleware installed (the
-   default), `server._resolve_session()` returns a single module-level
-   `WorkerSession` for *all* requests. The `_session_var` contextvar exists as
-   an extension hook, but the shipped CLI does not wire per-request sessions.
-2. **Concurrent execution.** The streamable-HTTP ASGI app fields requests
-   concurrently, and the MCP server runs the sync tool closures off the event loop.
-   So two requests can be inside `WorkerSession._call()` at the same time.
+1. **单一的共享会话。** 在未安装任何按请求中间件时（默认情况），`server._resolve_session()`
+   对 *所有* 请求都返回同一个模块级 `WorkerSession`。`_session_var` contextvar 作为扩展钩子存在，
+   但交付的 CLI 并未接线按请求的会话。
+2. **并发执行。** 可流式 HTTP 的 ASGI 应用并发地处理请求，且 MCP 服务器在事件循环之外运行
+   同步的工具闭包。因此两个请求可能同时处于 `WorkerSession._call()` 之中。
 
-`_call()` did `send -> poll -> recv` on the pipe with **no lock**. That pair is
-not atomic, so two concurrent callers could interleave and one could `recv()`
-the *other's* response — wrong result to the wrong caller, or a desynced IPC
-stream. This needs only one client issuing parallel/pipelined calls (or two
-tabs / two `curl`s); it is not a multi-tenant-only problem. The `--in-process`
-fallback shares one `Session`/OCC kernel across threads and has the same
-hazard.
+`_call()` 在管道上执行 `send -> poll -> recv`，且 **没有锁**。这一对操作不是原子的，因此两个并发
+调用者可能交错，其中一个可能 `recv()` 到 *另一个的* 响应 —— 把错误的结果给到错误的调用者，
+或造成 IPC 流失去同步。这只需要一个客户端发出并行/流水线式的调用（或两个标签页 / 两个 `curl`）
+即可触发；它不是仅限多租户的问题。`--in-process` 兜底模式在线程之间共享同一个 `Session`/OCC 内核，
+存在同样的隐患。
 
-## Decision
+## 决定
 
-Two separate concerns, two separate answers:
+两个各自独立的问题，两个各自独立的答案：
 
-1. **IPC concurrency safety — fix now.** Serialise the request/reply critical
-   section with a `threading.Lock` held across `send -> poll -> recv -> restart`.
-   Subclasses override `_do_call`, not `_call`, so `InProcessSession` inherits
-   the same guard over its shared `Session`. A single OCC worker is serial
-   anyway, so serialising costs no real throughput.
+1. **IPC 并发安全 —— 立即修复。** 用一个 `threading.Lock` 在
+   `send -> poll -> recv -> restart` 全程持有，从而串行化请求/应答的临界区。子类覆写的是
+   `_do_call`，而非 `_call`，因此 `InProcessSession` 在其共享的 `Session` 上继承同一把保护锁。
+   单个 OCC worker 本就是串行的，所以串行化不会带来实质的吞吐损失。
 
-2. **Multi-tenant data isolation — do *not* build speculatively.** The shared
-   session-per-process model is intended for single-user web/embedded
-   deployments and is documented as such (README "HTTP transport"; the CLI
-   prints a single-shared-session warning). True multi-tenancy is a real
-   feature — stateful MCP sessions, a per-session worker subprocess with
-   lifecycle/eviction, and per-tenant resource caps — and a per-tenant OCC
-   subprocess is memory-heavy. It is left to embedders via the `_session_var`
-   hook until a concrete hosting requirement exists.
+2. **多租户数据隔离 —— *不要* 投机性地构建。** 每进程共享会话的模型是面向单用户 Web/嵌入式部署
+   的，并已如此记录（README "HTTP transport"；CLI 会打印一条单一共享会话的警告）。真正的多租户
+   是一项实打实的功能 —— 有状态的 MCP 会话、带生命周期/驱逐的按会话 worker 子进程，以及按租户的
+   资源上限 —— 而每个租户一个 OCC 子进程内存开销很重。在有具体的托管需求之前，它通过
+   `_session_var` 钩子留给嵌入方。
 
-## Consequences
+## 后果
 
-- Concurrent calls against one `WorkerSession` are now correct (serialised),
-  not subtly corruptible. Covered by `tests/test_worker_concurrency.py`.
-- Throughput is unchanged in practice (the worker was already serial).
-- HTTP mode remains single-CAD-session: concurrent clients still *share* state
-  (one namespace). That is by design — the lock makes the sharing safe, it does
-  not make sessions independent. Multi-user isolation still requires embedder
-  middleware on `_session_var`.
-- If multi-tenant CLI hosting becomes a goal, it is a new, larger piece of work
-  (session lifecycle + per-session worker pool + eviction), tracked separately.
+- 针对单个 `WorkerSession` 的并发调用现在正确（已串行化），而非微妙地可被破坏。由
+  `tests/test_worker_concurrency.py` 覆盖。
+- 实践中吞吐不变（worker 本就是串行的）。
+- HTTP 模式仍是单一 CAD 会话：并发客户端仍然 *共享* 状态（一个命名空间）。这是有意为之 ——
+  锁让共享变得安全，但它不让会话彼此独立。多用户隔离仍需要嵌入方在 `_session_var` 上做中间件。
+- 如果多租户 CLI 托管成为一个目标，那是一项新的、更大的工作（会话生命周期 + 按会话 worker 池
+  + 驱逐），单独跟踪。

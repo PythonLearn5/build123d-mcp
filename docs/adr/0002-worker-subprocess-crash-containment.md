@@ -1,68 +1,52 @@
-# ADR 0002 — Geometry runs in a spawned worker subprocess for native-crash containment
+# ADR 0002 —— 几何运行在 spawn 出来的 worker 子进程中，以实现原生崩溃隔离
 
-- **Status:** Accepted (retrospective — records the #21 design, reinforced by closing #137)
-- **Date:** 2026-06-28
-- **Issues:** #21 (persistent worker), #137 (opt-in ephemeral subprocess — rejected), #143 (`--in-process` fallback)
+- **状态：** 已接受（追溯记录 —— 记录 #21 的设计，并经关闭 #137 得到强化）
+- **日期：** 2026-06-28
+- **议题：** #21（持久 worker）、#137（可选的临时子进程 —— 已拒绝）、#143（`--in-process` 兜底）
 
-## Context
+## 背景
 
-`execute()` runs model/LLM-authored code. The security sandbox has three
-layers (AST allowlist, restricted builtins, exec timeout) — but all three guard
-only *Python-level* behaviour. A native **OpenCASCADE (OCCT) segfault or hard
-abort cannot be caught**: no Python `try/except` or signal handler reliably
-recovers from a native crash. Run in-process, such a fault takes down the whole
-MCP server — and with it the persistent session (namespace, named objects,
-snapshots) that is the product's core value.
+`execute()` 运行由模型/LLM 编写的代码。安全沙箱有三层（AST 白名单、受限内建、exec 超时）
+—— 但三层都只守护 *Python 层面* 的行为。原生 **OpenCASCADE（OCCT）段错误或硬中止无法被捕获**：
+没有任何 Python `try/except` 或信号处理器能可靠地从原生崩溃中恢复。若在进程内运行，这样一次故障
+会拖垮整个 MCP 服务器 —— 连同作为产品核心价值的持久会话（命名空间、命名对象、快照）一并失去。
 
-OCC also runs its own native threads (TBB), which makes `fork()` unsafe:
-forking a process with live OCC/TBB threads can deadlock or corrupt state in the
-child.
+OCC 还运行自己的原生线程（TBB），这使得 `fork()` 不安全：fork 一个带有活跃 OCC/TBB 线程的进程，
+可能在子进程中死锁或破坏状态。
 
-## Decision
+## 决定
 
-All geometry/OCC work runs in a **persistent worker subprocess**, created with
-the `multiprocessing` **spawn** context. The parent process (`WorkerSession` in
-`worker.py`) never imports or touches OCC; it proxies each operation to the
-worker over a `Pipe`. On either a worker crash or an operation timeout, the
-parent **SIGKILLs the worker and starts a fresh one**.
+所有几何/OCC 工作都在一个 **持久 worker 子进程** 中运行，用 `multiprocessing` 的 **spawn**
+上下文创建。父进程（`worker.py` 中的 `WorkerSession`）从不导入或触碰 OCC；它把每个操作经
+`Pipe` 代理给 worker。无论在 worker 崩溃还是操作超时时，父进程都会 **SIGKILL 掉该 worker 并
+启动一个新的**。
 
-Alternatives considered and rejected:
+考虑过并已拒绝的替代方案：
 
-- **In-process `exec()`** — simplest, but no native-crash containment. The
-  whole reason this ADR exists.
-- **Fork-per-call** — the original design (replaced in #21). Unsafe with live
-  OCC/TBB threads, and pays process-setup cost on every call.
-- **Opt-in ephemeral per-call subprocess** (proposed in #137) — an
-  `isolated=True` / `try` tool that spins up a fresh process per call.
-  Rejected: crash containment should be the **default for every call**, not an
-  opt-in path a caller must remember to use. The persistent-worker design
-  already contains crashes for *all* operations, so #137 was closed as
-  superseded.
+- **进程内 `exec()`** —— 最简单，但无原生崩溃隔离。本 ADR 存在的全部理由。
+- **每次调用一次 fork** —— 最初的设计（在 #21 中被替换）。在有活跃 OCC/TBB 线程时不安全，
+  且每次调用都要付出进程启动的开销。
+- **可选的按调用临时子进程**（#137 中提出）—— 一个 `isolated=True` / `try` 工具，每次调用
+  启动一个全新进程。已拒绝：崩溃隔离应当是 **每次调用的默认行为**，而不是调用者必须记得去用的
+  可选路径。持久 worker 的设计已经对 *所有* 操作提供了崩溃隔离，因此 #137 作为被取代项而关闭。
 
-## Consequences
+## 后果
 
-- **Native crashes are contained by default.** An OCCT segfault kills the
-  worker, not the server; the parent detects the dead worker and restarts it.
-- **A SIGKILL destroys all session state.** This is the central tradeoff: every
-  worker restart — whether from a crash or a mere op-timeout — loses the
-  namespace, named objects, and snapshots. That single fact is the forcing
-  function behind a family of follow-ups:
-  - per-op timeout budgets so a slow-but-valid op doesn't needlessly nuke the
-    session (#214), and clear "state was lost" messaging on every restart path
-    (#215);
-  - pushing un-interruptible native calls **out of process, hard-bounded below
-    the op-timeout**, so a heavy render / mesh-check / defect-scan / design-audit
-    can't trip the SIGKILL — render (#308), export mesh gate (#294/#295),
-    `locate_gate_defects` (#310), `design_audit` (#330);
-  - the general policy that no un-interruptible native call should run unbounded
-    in the worker (#307), and the cold-large-part short-timeout bug (#296).
-- **Spawn, not fork** — safe with OCC/TBB threads; the per-process startup cost
-  (re-importing OCC) is paid once and amortised because the worker is
-  persistent, not per-call.
-- **`--in-process` fallback** (#143) exists for MCP hosts that block
-  subprocess creation (e.g. some sandboxed Windows hosts). It runs OCC in the
-  server process and **explicitly trades away** crash containment and operation
-  timeouts — a documented degraded mode.
-- The shared worker pipe must be accessed serially — see
-  [ADR 0001](0001-worker-ipc-concurrency.md), which adds the lock this
-  architecture depends on under concurrent (HTTP) callers.
+- **原生崩溃默认被隔离。** 一次 OCCT 段错误杀死的是 worker，而非服务器；父进程检测到已死的
+  worker 并重启它。
+- **一次 SIGKILL 会销毁所有会话状态。** 这是核心权衡：每一次 worker 重启 —— 无论源于崩溃还是
+  仅仅一次操作超时 —— 都会丢失命名空间、命名对象与快照。这一简单事实是后续一系列工作的驱动因素：
+  - 按操作的时间预算，使一个慢但有效的操作不必无谓地摧毁会话（#214），以及每条重启路径上清晰的
+    "状态已丢失" 提示（#215）；
+  - 把不可中断的原生调用推 **到进程外，并在操作超时之下硬性限界**，这样一次重量级的
+    渲染 / 网格检查 / 缺陷扫描 / 设计审计就不会触发 SIGKILL —— 渲染（#308）、导出网格门
+    （#294/#295）、`locate_gate_defects`（#310）、`design_audit`（#330）；
+  - 一项通用政策：任何不可中断的原生调用都不应在 worker 中无界运行（#307），以及冷启动大零件的
+    短超时缺陷（#296）。
+- **用 spawn，而非 fork** —— 在有 OCC/TBB 线程时是安全的；每进程的启动开销（重新导入 OCC）
+  只付一次并被摊薄，因为 worker 是持久的，而非按调用创建。
+- **`--in-process` 兜底**（#143）为那些阻止创建子进程的 MCP 宿主（例如某些沙箱化的 Windows 宿主）
+  而存在。它在服务器进程中运行 OCC，并 **明确地以牺牲** 崩溃隔离与操作超时为代价 —— 一种已被
+  记录的降级模式。
+- 共享的 worker 管道必须被串行访问 —— 见 [ADR 0001](0001-worker-ipc-concurrency.md)，它加入了
+  本架构在并发（HTTP）调用者下所依赖的锁。

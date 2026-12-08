@@ -108,4 +108,4 @@ AI 助手:
 - [项目能力](capabilities.md) — 完整工具列表和能力详解
 - [部署文档](deployment.md) — 局域网服务器（Ubuntu · HTTP 传输）部署与配置步骤
 - [Live Viewer](live-viewer.md) — 实时 3D 查看器协议
-- [完整工具参考](../llms.md) — 面向 LLM 的工具 API 文档
+- [完整工具参考](llms.md) — 面向 LLM 的工具 API 文档
