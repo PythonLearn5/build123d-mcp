@@ -73,10 +73,6 @@
 
 ### Fixed
 
-- The sandbox allows read-only `getattr()`, so `getattr(obj, "radius", None)` and
-  similar probing works in `execute()`; `hasattr()` and `dir()` stay allowed.
-  A literal dunder name passed to `getattr` (e.g. `getattr(x, "__subclasses__")`)
-  and `eval`/`exec`/`compile`/`open`/`vars` stay blocked.
 - Warn when an execute variable diverges from its registered geometry; preserve
   unrelated user variables during registration and report clean access text.
 - Reject mixed filters, empty descriptor lists and repeated live-face resolutions

@@ -569,9 +569,13 @@ class Session:
                     names = ", ".join(g.name.lower() for g in GeomType)
                     raise ValueError(f"Unknown geom '{geom}'. Use one of: {names}") from None
                 faces = faces.filter_by(gt)
-            target = radius if radius is not None else (diameter / 2.0 if diameter is not None else None)
+            target = (
+                radius if radius is not None else (diameter / 2.0 if diameter is not None else None)
+            )
             if target is not None:
-                faces = [f for f in faces if (r := _radius(f)) is not None and abs(r - target) <= tol]
+                faces = [
+                    f for f in faces if (r := _radius(f)) is not None and abs(r - target) <= tol
+                ]
             if at_z is not None:
                 faces = [f for f in faces if abs(f.center().Z - at_z) <= tol]
             if area is not None:

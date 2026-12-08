@@ -35,10 +35,9 @@ _SUGGESTED_FIXES = {
         "use only build123d, math, numpy, or other permitted modules."
     ),
     "call_blocked": (
-        "That builtin/attribute is blocked by the sandbox (eval, exec, compile, open, "
-        "vars, literal dunder names); getattr(), hasattr() and dir() are allowed. Probe "
-        "attributes with getattr/hasattr/try-except/isinstance, or run the server with "
-        "--no-sandbox if trusted."
+        "That builtin/attribute is blocked by the sandbox (getattr, vars, eval, exec, "
+        "open, explicit dunders); hasattr() and dir() are allowed. Probe attributes with "
+        "hasattr/try-except/isinstance, or run the server with --no-sandbox if trusted."
     ),
     "unknown": (
         "Review the full error message and traceback for clues; "

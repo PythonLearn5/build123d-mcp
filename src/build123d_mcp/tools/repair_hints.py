@@ -118,12 +118,10 @@ _HINTS: list[tuple[list[str], str]] = [
     (
         [r"Call to '.*' is not allowed", r"Access to dunder attribute .* is not allowed"],
         "Blocked by the execute() sandbox — this is a call/attribute block, NOT an import. "
-        "eval, exec, compile, open, vars and explicit dunder access are blocked; "
-        "getattr(), hasattr() and dir() ARE allowed (a getattr() with a literal dunder "
-        "name, e.g. getattr(x, '__subclasses__'), is still blocked). Probe attributes with "
-        "getattr/hasattr/try-except/isinstance and use operators or syntax instead of explicit "
-        "dunders. In a trusted environment the server can run with --no-sandbox / "
-        "BUILD123D_NO_SANDBOX=1 to lift all sandbox layers.",
+        "getattr, vars, eval, exec, compile, open and explicit dunder access are blocked; "
+        "hasattr() and dir() ARE allowed. Probe attributes with hasattr/try-except/isinstance "
+        "and use operators or syntax instead of explicit dunders. In a trusted environment the "
+        "server can run with --no-sandbox / BUILD123D_NO_SANDBOX=1 to lift all sandbox layers.",
     ),
     (
         [

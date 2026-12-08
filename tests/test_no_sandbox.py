@@ -1,6 +1,5 @@
-"""hasattr/getattr are allowed in execute() (a literal dunder name passed to
-getattr is still blocked); vars stays blocked; --no-sandbox lifts all layers;
-blocked-call errors get a call hint, not the import hint (#265)."""
+"""hasattr is allowed in execute(); getattr/vars stay blocked; --no-sandbox lifts
+all layers; blocked-call errors get a call hint, not the import hint (#265)."""
 
 import pytest
 
@@ -14,7 +13,7 @@ def no_sandbox(monkeypatch):
     monkeypatch.setattr(_sec, "DISABLE_SANDBOX", True)
 
 
-# --- #265: hasattr/getattr allowed by default, vars still blocked --------------
+# --- #265: hasattr allowed by default, getattr/vars still blocked ---------------
 
 
 def test_hasattr_passes_ast():
@@ -25,18 +24,9 @@ def test_hasattr_in_restricted_builtins():
     assert "hasattr" in make_restricted_builtins()
 
 
-def test_getattr_allowed_for_plain_attributes():
-    check_ast("getattr(part, 'radius', None)")  # must not raise
-
-
-def test_getattr_allowed_for_readonly_dunder():
-    # __class__ is an explicitly allowed read-only dunder name.
-    check_ast("getattr(x, '__class__')")  # must not raise
-
-
-def test_getattr_literal_traversal_dunder_still_blocked():
+def test_getattr_still_blocked():
     with pytest.raises(ValueError, match="not allowed"):
-        check_ast("getattr(x, '__subclasses__')")
+        check_ast("getattr(x, '__class__')")
 
 
 def test_vars_still_blocked():
@@ -44,8 +34,8 @@ def test_vars_still_blocked():
         check_ast("vars(x)")
 
 
-def test_getattr_in_restricted_builtins():
-    assert "getattr" in make_restricted_builtins()
+def test_getattr_absent_from_restricted_builtins():
+    assert "getattr" not in make_restricted_builtins()
 
 
 # --- --no-sandbox lifts every layer --------------------------------------------
@@ -56,7 +46,7 @@ def test_no_sandbox_allows_arbitrary_import(no_sandbox):
 
 
 def test_no_sandbox_allows_blocked_calls(no_sandbox):
-    check_ast("open('/etc/passwd'); vars(x)")  # must not raise
+    check_ast("open('/etc/passwd'); getattr(x, '__class__')")  # must not raise
 
 
 def test_no_sandbox_allows_dunder_traversal(no_sandbox):
@@ -80,7 +70,7 @@ def test_sandbox_on_keeps_builtins_restricted():
 def test_blocked_call_hint_is_not_import_hint():
     from build123d_mcp.tools.repair_hints import repair_hints
 
-    hint = repair_hints("Error: SecurityError: Call to 'vars' is not allowed.")
+    hint = repair_hints("Error: SecurityError: Call to 'getattr' is not allowed.")
     assert "Import blocked" not in hint
     assert "sandbox" in hint.lower()
 
@@ -95,7 +85,7 @@ def test_import_error_still_gets_import_hint():
 def test_call_block_classified_as_call_blocked():
     from build123d_mcp.tools.execute import _classify_from_error_string
 
-    c = _classify_from_error_string("Error: SecurityError: Call to 'vars' is not allowed.")
+    c = _classify_from_error_string("Error: SecurityError: Call to 'getattr' is not allowed.")
     assert c["failure_class"] == "call_blocked"
 
 

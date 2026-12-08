@@ -89,7 +89,9 @@ show(result, "housing")
     print(f"  through holes (genus) = {m2['topology'].get('through_openings')}")
     r2 = server.render_view(direction="iso", save_to=os.path.join(OUT_DIR, "housing.png"))
     print(f"  render  -> {r2}")
-    r2c = server.render_view(direction="iso", clip_plane="z", save_to=os.path.join(OUT_DIR, "housing_clip.png"))
+    r2c = server.render_view(
+        direction="iso", clip_plane="z", save_to=os.path.join(OUT_DIR, "housing_clip.png")
+    )
     print(f"  clip    -> {r2c}")
 
     # ---- Model 3: Gear-like wheel ------------------------------------------

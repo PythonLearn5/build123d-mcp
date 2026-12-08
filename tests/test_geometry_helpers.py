@@ -89,9 +89,7 @@ def test_safe_cut_removes_material(session):
 def test_safe_cut_warns_on_a_noop_cut(session):
     # A cut tool that misses the base entirely removes nothing: a loud warning, not
     # a silent success and not an error (a deliberate no-op is legitimate).
-    out = session.execute(
-        "c = safe_cut(Box(10, 10, 10), Cylinder(2, 5).moved(Pos(50, 0, 0)))"
-    )
+    out = session.execute("c = safe_cut(Box(10, 10, 10), Cylinder(2, 5).moved(Pos(50, 0, 0)))")
     assert "Error" not in out
     assert "no material removed" in out
     assert session.namespace["c"].volume == pytest.approx(1000.0)

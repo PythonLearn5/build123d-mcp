@@ -4,7 +4,10 @@ Shows what kinds of 3D parts the build123d-mcp server can produce,
 since the server wraps this same library. Outputs STEP + STL files
 you can open in any CAD viewer (FreeCAD, Blender, etc.).
 """
-import math, os, time
+
+import math
+import os
+import time
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "demo_output")
 os.makedirs(OUT, exist_ok=True)
@@ -12,11 +15,26 @@ os.makedirs(OUT, exist_ok=True)
 print("Importing build123d (first load ~10s)...", flush=True)
 t0 = time.time()
 from build123d import (
-    BuildPart, BuildSketch, BuildLine, Plane, Axis, Align, Mode,
-    Box, Cylinder, Cone, Sphere, Torus, Polyline, extrude,
-    fillet, chamfer, Locations, SlotOverall, make_face, export_step, export_stl,
+    Align,
+    Axis,
+    Box,
+    BuildLine,
+    BuildPart,
+    BuildSketch,
+    Cylinder,
+    Locations,
+    Mode,
+    Plane,
+    Polyline,
+    Torus,
+    export_step,
+    export_stl,
+    extrude,
+    fillet,
+    make_face,
 )
-print(f"  ready in {time.time()-t0:.1f}s\n", flush=True)
+
+print(f"  ready in {time.time() - t0:.1f}s\n", flush=True)
 
 
 def build_plate():
@@ -44,22 +62,22 @@ def build_gear():
     """Gear-like wheel: 12-tooth extruded sketch with central hub hole."""
     teeth, r_out, r_in, r_hub, thick = 12, 20, 17, 6, 5
     with BuildPart() as bp:
-        with BuildSketch(Plane.XY) as s:
+        with BuildSketch(Plane.XY):
             with BuildLine():
                 for i in range(teeth):
-                    a0 = 2*math.pi*i/teeth
-                    a1 = 2*math.pi*(i+0.35)/teeth
-                    a2 = 2*math.pi*(i+0.65)/teeth
-                    a3 = 2*math.pi*(i+1)/teeth
+                    a0 = 2 * math.pi * i / teeth
+                    a1 = 2 * math.pi * (i + 0.35) / teeth
+                    a2 = 2 * math.pi * (i + 0.65) / teeth
+                    a3 = 2 * math.pi * (i + 1) / teeth
                     Polyline(
-                        (r_in*math.cos(a0), r_in*math.sin(a0)),
-                        (r_out*math.cos(a1), r_out*math.sin(a1)),
-                        (r_out*math.cos(a2), r_out*math.sin(a2)),
-                        (r_in*math.cos(a3), r_in*math.sin(a3)),
+                        (r_in * math.cos(a0), r_in * math.sin(a0)),
+                        (r_out * math.cos(a1), r_out * math.sin(a1)),
+                        (r_out * math.cos(a2), r_out * math.sin(a2)),
+                        (r_in * math.cos(a3), r_in * math.sin(a3)),
                     )
             make_face()
         extrude(amount=thick)
-        Cylinder(r_hub, thick+2, mode=Mode.SUBTRACT)
+        Cylinder(r_hub, thick + 2, mode=Mode.SUBTRACT)
     return bp.part
 
 
@@ -96,22 +114,22 @@ def build_pulley():
 
 
 models = [
-    ("plate",   "Mounting plate (60x40x6, 2 holes)",         build_plate),
-    ("housing", "Bearing housing (boss + bore + 4 mounts)",  build_housing),
-    ("gear",    "Gear wheel (12 teeth, hub hole)",           build_gear),
-    ("bracket", "L-bracket (slots + fillets + chamfers)",    build_bracket),
-    ("pulley",  "Pulley wheel (torus groove + set screw)",   build_pulley),
+    ("plate", "Mounting plate (60x40x6, 2 holes)", build_plate),
+    ("housing", "Bearing housing (boss + bore + 4 mounts)", build_housing),
+    ("gear", "Gear wheel (12 teeth, hub hole)", build_gear),
+    ("bracket", "L-bracket (slots + fillets + chamfers)", build_bracket),
+    ("pulley", "Pulley wheel (torus groove + set screw)", build_pulley),
 ]
 
 for name, desc, builder in models:
     print(f"--- {desc} ---", flush=True)
     t = time.time()
     part = builder()
-    print(f"  built in {time.time()-t:.2f}s", flush=True)
+    print(f"  built in {time.time() - t:.2f}s", flush=True)
     print(f"  volume = {part.volume:,.1f} mm3", flush=True)
     print(f"  faces  = {len(part.faces())}", flush=True)
     step = os.path.join(OUT, f"{name}.step")
-    stl  = os.path.join(OUT, f"{name}.stl")
+    stl = os.path.join(OUT, f"{name}.stl")
     export_step(part, step)
     export_stl(part, stl)
     print(f"  STEP -> {step}", flush=True)

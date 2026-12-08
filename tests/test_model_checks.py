@@ -123,9 +123,7 @@ def test_compare_revisions_attaches_design_history(tmp_path):
         encoding="utf-8",
     )
     resolved, code, digest = read_source(str(path))
-    promoted = json.loads(
-        execute_file_code(session, code, resolved, digest, result_name="base")
-    )
+    promoted = json.loads(execute_file_code(session, code, resolved, digest, result_name="base"))
     assert promoted["ok"] is True
 
     # Diff the recorded revision against a differently sized registered object.

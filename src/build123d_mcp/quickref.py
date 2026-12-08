@@ -543,10 +543,16 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "Geometry authoring / boolean hygiene",
         [
-            ("spur_gear", "spur_gear(module, teeth, thickness, pressure_angle=20, "
-                          "addendum=None, dedendum=None, samples=3, toothless=None) -> Solid"),
-            ("toothed_rim", "toothed_rim(base, module, teeth, z0, z1, *, toothless=None, "
-                            "sector_base_radius=None, phase_deg=0, margin=1) -> Solid"),
+            (
+                "spur_gear",
+                "spur_gear(module, teeth, thickness, pressure_angle=20, "
+                "addendum=None, dedendum=None, samples=3, toothless=None) -> Solid",
+            ),
+            (
+                "toothed_rim",
+                "toothed_rim(base, module, teeth, z0, z1, *, toothless=None, "
+                "sector_base_radius=None, phase_deg=0, margin=1) -> Solid",
+            ),
             ("safe_fuse", "safe_fuse(base, *others, tol=1e-4) -> Solid"),
             ("safe_cut", "safe_cut(base, *tools, tol=1e-4) -> Solid   # warns on a no-op cut"),
             ("clean_shape", "clean_shape(shape, fix=True) -> Solid"),
@@ -555,7 +561,10 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "Analysis primitives (return Python objects — compose, don't copy JSON)",
         [
-            ("measure", 'measure(shape=None) -> dict   # ["volume"], ["topology"]["faces"], ["bbox"]'),
+            (
+                "measure",
+                'measure(shape=None) -> dict   # ["volume"], ["topology"]["faces"], ["bbox"]',
+            ),
             ("clearance", "clearance(a, b) -> dict"),
             ("cross_sections", "cross_sections(shape, num_slices=...) -> list"),
             ("find_holes", "find_holes(shape=None) -> list   # .location (x,y,z), .diameter"),
