@@ -90,19 +90,27 @@ def _annulus_bounds(opening: list[float], axis: list[float], depth: float, radiu
 def edit_feature(
     session,
     feature_id: str,
-    diameter: float,
+    diameter: float | None = None,
     object_name: str = "",
     result_name: str = "",
     protected_refs: str = "[]",
+    deepen_by: float | None = None,
 ) -> str:
-    """Resize one plain through hole, checking predicted change before commit.
+    """Resize a plain through hole or deepen a verified rectangular floor.
 
     The id and protected_refs must include the digest returned by inspection.
-    Only a single cylindrical wall without a counterbore, spotface or
-    countersink is accepted. Other feature edits require a different geometric
-    contract; silently guessing their dependent geometry would be unsafe.
+    Diameter edits require a single cylindrical wall without a counterbore,
+    spotface or countersink. Planar edits use a separate material-change contract.
     """
     try:
+        if deepen_by is not None:
+            if diameter is not None:
+                raise ValueError("choose diameter or deepen_by, not both")
+            from build123d_mcp.tools.planar_edit import deepen_feature
+
+            return deepen_feature(
+                session, feature_id, deepen_by, object_name, result_name, protected_refs
+            )
         if (
             isinstance(diameter, bool)
             or not isinstance(diameter, (int, float))
@@ -225,6 +233,7 @@ def edit_feature(
         if name != source_name and name in session.objects:
             raise ValueError(f"result_name {name!r} already exists")
         session.namespace["show"](candidate, name)
+        session.source_provenance = None
         return json.dumps(
             {
                 "result_name": name,

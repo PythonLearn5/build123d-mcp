@@ -1204,10 +1204,11 @@ class WorkerSession:
     def edit_feature(
         self,
         feature_id: str,
-        diameter: float,
+        diameter: float | None = None,
         object_name: str = "",
         result_name: str = "",
         protected_refs: str = "[]",
+        deepen_by: float | None = None,
     ) -> str:
         raise NotImplementedError
 

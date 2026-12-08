@@ -441,6 +441,43 @@ rim = toothed_rim(blank, module=4, teeth=24, z0=0, z1=10,
 show(rim, "rim")""",
     ),
     Section(
+        label="mechanical_cutters",
+        text="""\
+## 局部切削体：轴的键槽、环槽，均从安装平面向 +Z 延伸
+from build123d import *
+shaft = Solid.make_cylinder(10, 40)
+result = safe_cut(shaft, keyway_tool(10, 4, 3, 24),
+                  ring_groove_tool(10, 2, 3, frame=Plane.XY.offset(30)))
+show(result, "shaft")""",
+    ),
+    Section(
+        label="pocket_hole_rib",
+        text="""\
+## 阶梯孔、凹多边形盲腔、三角筋：切削体去料，筋体加料
+from build123d import *
+plate = Box(50, 40, 10, align=(Align.CENTER, Align.CENTER, Align.MIN))
+hole = stepped_hole_tool(6, 12, 10, 4)
+cavity = pocket_tool([(8,0),(16,0),(16,3),(12,3),(12,8),(8,8)], 5,
+                     frame=Plane.XY.offset(6))
+plate = safe_cut(plate, hole, cavity)
+rib = gusset_rib(8, 7, 2, frame=Plane(origin=(-20,0,9.5)))
+show(safe_fuse(plate, rib), "ribbed_plate")""",
+    ),
+    Section(
+        label="helical_shaft",
+        text="""\
+## 三头开槽轴：导程 = 3 × 4 mm；相位角以度计。不是标准紧固螺纹。
+shaft = helical_shaft(6, 2, 15, pitch=4, starts=3, kind="groove", hand="left", phase=26)
+show(shaft, "grooved_shaft")""",
+    ),
+    Section(
+        label="transition_tube",
+        text="""\
+## 直线、同轴的方圆过渡；wall 仅规定两端壁厚
+tube = transition_tube(square=24, diameter=18, length=24, wall=2)
+show(tube, "transition")""",
+    ),
+    Section(
         label="safe_boolean",
         text="""\
 ## Coincident-face-safe booleans — safe_fuse / safe_cut / clean_shape
@@ -556,11 +593,35 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
             ("safe_fuse", "safe_fuse(base, *others, tol=1e-4) -> Solid"),
             ("safe_cut", "safe_cut(base, *tools, tol=1e-4) -> Solid   # warns on a no-op cut"),
             ("clean_shape", "clean_shape(shape, fix=True) -> Solid"),
+            ("keyway_tool", "keyway_tool(radius, width, depth, length, *, frame=Plane.XY)"),
+            ("ring_groove_tool", "ring_groove_tool(radius, depth, width, *, frame=Plane.XY)"),
+            (
+                "stepped_hole_tool",
+                "stepped_hole_tool(diameter, counter_diameter, depth, counter_depth, *, frame=Plane.XY)",
+            ),
+            ("pocket_tool", "pocket_tool(points, depth, *, frame=Plane.XY)"),
+            ("gusset_rib", "gusset_rib(length, height, thickness, *, frame=Plane.XY)"),
+            (
+                "advanced_solid",
+                "advanced_solid(kind, **parameters) -> Solid   # variable_screw, helical_gear, internal_gear, gear_rack, twisted_blade; bounded child job",
+            ),
+            (
+                "helical_shaft",
+                "helical_shaft(radius, depth, length, pitch, starts=1, *, kind='ridge', fraction=0.4, hand='right', phase=0, frame=Plane.XY)",
+            ),
+            (
+                "transition_tube",
+                "transition_tube(square, diameter, length, wall, *, frame=Plane.XY)",
+            ),
         ],
     ),
     (
         "Analysis primitives (return Python objects — compose, don't copy JSON)",
         [
+            (
+                "measure_feature",
+                "measure_feature(shape, kind, *, point=(0,0,0), frame=Plane.XY, declared=None, tol_mm=0.01)   # pocket/wall/helix; measured or unverified",
+            ),
             (
                 "measure",
                 'measure(shape=None) -> dict   # ["volume"], ["topology"]["faces"], ["bbox"]',

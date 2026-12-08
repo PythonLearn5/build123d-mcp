@@ -52,6 +52,15 @@ _INJECTED = frozenset(
         # coincident-face trap the kernel otherwise hides (safe_fuse/safe_cut/clean_shape).
         "spur_gear",
         "toothed_rim",
+        "keyway_tool",
+        "ring_groove_tool",
+        "stepped_hole_tool",
+        "pocket_tool",
+        "gusset_rib",
+        "helical_shaft",
+        "transition_tube",
+        "measure_feature",
+        "advanced_solid",
         "safe_fuse",
         "safe_cut",
         "clean_shape",
@@ -108,7 +117,7 @@ class Session:
         self.drawing_annotations: dict[str, Any] = {}
         self.drawing_page: dict[str, Any] | None = None
         self.geometry_refs: dict[str, Any] = {}
-        self.source_provenance: dict[str, str] | None = None
+        self.source_provenance: dict[str, Any] | None = None
         self.execute_history: list[str] = []
         # Version ledger: one row per successful execute_file() (a source-backed
         # revision), appending SHA + snapshot + key measures. Exposed by
@@ -693,6 +702,14 @@ class Session:
 
         self.namespace["measure"] = measure
 
+        def advanced_solid(kind: str, **parameters):
+            """在有时间与内存预算的子进程中生成实体；失败不替换当前零件。"""
+            from build123d_mcp.advanced_job import session_solid
+
+            return session_solid(kind, parameters, _exec_budget_left())
+
+        self.namespace["advanced_solid"] = advanced_solid
+
         def clearance(a: Any, b: Any) -> dict:
             """Spatial relationship between two shapes → dict (clearance, status,
             containment, intersection_volume, …). clearance(a, b)["clearance"] is a
@@ -842,6 +859,21 @@ class Session:
             return result
 
         self.namespace["align_check"] = align_check
+
+        from build123d_mcp import feature_generators as fg
+        from build123d_mcp.feature_evidence import measure_feature
+
+        for fn in (
+            measure_feature,
+            fg.keyway_tool,
+            fg.ring_groove_tool,
+            fg.stepped_hole_tool,
+            fg.pocket_tool,
+            fg.gusset_rib,
+            fg.helical_shaft,
+            fg.transition_tube,
+        ):
+            self.namespace[fn.__name__] = fn
 
         # --- Geometry-authoring / boolean-hygiene helpers -------------------- #
         # In-`execute()` construction shortcuts and boolean hygiene (issue #366

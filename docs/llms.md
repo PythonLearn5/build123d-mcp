@@ -1,5 +1,11 @@
 # build123d-mcp — LLM 参考
 
+高难度实体使用已注入的 `advanced_solid("helical_gear", teeth=20)` 等配方。蜂窝、点阵、Gyroid 是离线 STL，不是会话实体。见[参数、支持范围和作业预算](advanced-shapes.md)。
+
+`execute()` 已注入 `keyway_tool`、`ring_groove_tool`、`stepped_hole_tool`、`pocket_tool`、`gusset_rib`、`helical_shaft` 和 `transition_tube`。见[参数、适用范围与可运行配方](feature-generators.md)；无需 import。
+
+开发者参考：[特殊形状的参数契约、六件样件与 STEP 回归基准](reference-parts.md)。这些脚本在仓库环境运行，不是 `execute()` 注入函数。
+
 build123d-mcp 是一个封装 [build123d](https://github.com/gumyr/build123d) Python CAD 库的 MCP 服务器。它为你提供一组工具，以增量方式构建 3D 几何、渲染视图、测量尺寸、导出文件、对状态做快照、检查会话状态并验证依赖。
 
 ## 沙箱 —— 你的 `execute()` 代码能做什么、不能做什么
@@ -312,6 +318,8 @@ STEP 导出会带上会话名称作为标签，使下游 CAD 工具看到带命�
 用它做修订验证。原先的形状比较路径现在返回一个错误，把调用者引导到这里，包括裸的 `compare(a, b)`。`compare(kind="fit"|"align"|"snapshot")` 仍可用。一个八条目的内容缓存保留已加载零件及其识别结果：在 diff 一份基线之前检查它，会复用同一识别结果。叠加渲染通过 Python API 使用同一比较。
 
 ### `edit_feature`
+也可以用 `deepen_by`（增量 mm，不传 `diameter`）编辑开口矩形直槽或台阶的 +Z 平底。用 `inspect_features` 查询 `section_recesses,through_steps`。`execute()` 中的 `measure_feature` 可独立测量，有源模型用 `execute_file` 重建；见[阶段三使用说明](feature-generators.md#实测与重建)。
+
 按其内容绑定的 `feature_id` 和 `diameter` 调整一个普通通孔的大小。`object_name` 默认当前形状；`result_name` 可保留一个命名源。`protected_refs` 是一个 JSON 列表，含来自同一零件的内容绑定 id。拒绝过期 id、不匹配的实时面描述符以及复合孔堆叠。只有在预测的材料变化、其他孔和外包络均通过验证后，才注册结果。坐标是调用者的坐标系。
 
 ---

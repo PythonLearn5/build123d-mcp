@@ -45,6 +45,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "augura>=0.1.8",
     "scipy",
+    "psutil>=5.9",
     "pillow",
 ]
 

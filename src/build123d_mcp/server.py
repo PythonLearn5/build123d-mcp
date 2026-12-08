@@ -1176,14 +1176,15 @@ def diff_step(old: str, new: str, render: bool = False) -> str | list:
 @mcp.tool(annotations=_MUTATING)
 def edit_feature(
     feature_id: str,
-    diameter: float,
+    diameter: float | None = None,
     object_name: str = "",
     result_name: str = "",
     protected_refs: str = "[]",
+    deepen_by: float | None = None,
 ) -> str:
-    """Transactionally resize one plain cylindrical through hole identified by inspect_features, e.g. holes:12@<digest>, on object_name (default current shape). Re-analyse current STEP bytes; refuse unresolved ids or live-face descriptor mismatches. Reject dependent hole geometry. Verify predicted annular volume, all other holes and envelope before registering the result. protected_refs is a JSON list of feature ids on the current shape. Defaults to replacing the source; result_name can preserve it under a new name."""
+    """Transactionally edit one inspect_features content-bound ID. Supply diameter for a plain through hole OR deepen_by (positive mm) for an open rectangular channel or through step with a +Z floor. Reject stale IDs, changed protected features and unexpected geometry before registering the result. protected_refs is a JSON list of bound IDs. Use result_name to preserve the source."""
     return _resolve_session().edit_feature(
-        feature_id, diameter, object_name, result_name, protected_refs
+        feature_id, diameter, object_name, result_name, protected_refs, deepen_by
     )
 
 

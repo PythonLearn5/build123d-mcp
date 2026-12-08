@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.10",
+    "build123d": "0.11.0",
+    "ocp": "7.9.3.1"
+  },
+  "cases": [
+    {
+      "name": "keyed_shaft",
+      "build_s": 0.00859,
+      "rss_before_bytes": 402223104,
+      "rss_after_bytes": 409583616,
+      "built": {
+        "solids": 1,
+        "faces": 8,
+        "volume_mm3": 12284.809573848008,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 40.0,
+          "above_slot_floor": 1.0
+        },
+        "accuracy": {}
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 8,
+        "volume_mm3": 12284.80957384801,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 40.0,
+          "above_slot_floor": 1.0
+        },
+        "accuracy": {}
+      }
+    },
+    {
+      "name": "stepped_plate",
+      "build_s": 0.01007,
+      "rss_before_bytes": 402214912,
+      "rss_after_bytes": 409497600,
+      "built": {
+        "solids": 1,
+        "faces": 9,
+        "volume_mm3": 11377.964654589221,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 10.0,
+          "through_radius": 3.0,
+          "upper_clearance": 5.0
+        },
+        "accuracy": {}
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 9,
+        "volume_mm3": 11377.964654589201,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 10.0,
+          "through_radius": 3.0,
+          "upper_clearance": 5.0
+        },
+        "accuracy": {}
+      }
+    },
+    {
+      "name": "ribbed_housing",
+      "build_s": 0.01588,
+      "rss_before_bytes": 403337216,
+      "rss_after_bytes": 410161152,
+      "built": {
+        "solids": 1,
+        "faces": 15,
+        "volume_mm3": 7728.0,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 20.0,
+          "above_rib": 3.0,
+          "above_floor": 3.0
+        },
+        "accuracy": {}
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 15,
+        "volume_mm3": 7728.0,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 20.0,
+          "above_rib": 3.0,
+          "above_floor": 3.0
+        },
+        "accuracy": {}
+      }
+    },
+    {
+      "name": "twin_screw",
+      "build_s": 0.00743,
+      "rss_before_bytes": 402481152,
+      "rss_after_bytes": 409161728,
+      "built": {
+        "solids": 1,
+        "faces": 8,
+        "volume_mm3": 1151.717100104293,
+        "gate_passed": true,
+        "mesh_check": "fast",
+        "dimensions_mm": {
+          "height": 14.0,
+          "crest_quarter_turn": 0.0,
+          "opposite_crest": 0.0
+        },
+        "accuracy": {
+          "helical_crest_mm": 1.0134017762529562e-05
+        }
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 8,
+        "volume_mm3": 1151.7171001042461,
+        "gate_passed": true,
+        "mesh_check": "fast",
+        "dimensions_mm": {
+          "height": 14.0,
+          "crest_quarter_turn": 0.0,
+          "opposite_crest": 0.0
+        },
+        "accuracy": {
+          "helical_crest_mm": 1.0134017774487023e-05
+        }
+      }
+    },
+    {
+      "name": "transition",
+      "build_s": 0.04562,
+      "rss_before_bytes": 402907136,
+      "rss_after_bytes": 424775680,
+      "built": {
+        "solids": 1,
+        "faces": 12,
+        "volume_mm3": 3307.032359352048,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 24.0,
+          "outlet_radius": 7.0
+        },
+        "accuracy": {}
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 12,
+        "volume_mm3": 3307.0323593519984,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 24.0,
+          "outlet_radius": 7.0
+        },
+        "accuracy": {}
+      }
+    },
+    {
+      "name": "partial_rim",
+      "build_s": 0.08672,
+      "rss_before_bytes": 403197952,
+      "rss_after_bytes": 414117888,
+      "built": {
+        "solids": 1,
+        "faces": 250,
+        "volume_mm3": 880.3945532362377,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 4.0,
+          "bore_radius": 5.0,
+          "sector_gap": 2.252709
+        },
+        "accuracy": {
+          "flank_3_mm": 0.029589595503140585,
+          "flank_6_mm": 0.00904807907041908,
+          "actual_flank_mm": 0.02938916600914886
+        }
+      },
+      "step_readback": {
+        "solids": 1,
+        "faces": 250,
+        "volume_mm3": 880.3945532358671,
+        "gate_passed": true,
+        "mesh_check": "exact",
+        "dimensions_mm": {
+          "height": 4.0,
+          "bore_radius": 5.0,
+          "sector_gap": 2.252709
+        },
+        "accuracy": {
+          "flank_3_mm": 0.029589595503140585,
+          "flank_6_mm": 0.00904807907041908,
+          "actual_flank_mm": 0.029389166010939227
+        }
+      }
+    }
+  ]
+}

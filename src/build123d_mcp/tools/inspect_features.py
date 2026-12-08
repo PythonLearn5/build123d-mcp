@@ -33,6 +33,7 @@ _FAMILIES = {
     "slots",
     "chamfers",
     "section_recesses",
+    "through_steps",
 }
 
 

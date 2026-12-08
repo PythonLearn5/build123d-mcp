@@ -1,5 +1,11 @@
 # build123d-mcp — LLM Reference
 
+Use the injected `advanced_solid(kind, **parameters)` for `variable_screw`, `helical_gear`, `internal_gear`, `gear_rack`, and `twisted_blade`. Heavy geometry runs in a bounded child. Honeycomb, cubic lattice and gyroid meshes are offline STL jobs only. See [recipes, budgets and measured limits](docs/advanced-shapes.md).
+
+Injected into `execute()` (no import): `keyway_tool`, `ring_groove_tool`, `stepped_hole_tool`, `pocket_tool`, `gusset_rib`, `helical_shaft`, `transition_tube`. Use `list_helpers()` for signatures and `build123d://quickref` for runnable examples. See [feature generator recipes and limits](docs/feature-generators.md).
+
+Developer reference: [shape fixtures, coordinate conventions and STEP regression baseline](docs/reference-parts.md). These repository scripts are not `execute()` primitives or MCP tools.
+
 build123d-mcp is an MCP server that wraps the [build123d](https://github.com/gumyr/build123d) Python CAD library. It gives you tools to build 3D geometry incrementally, render views, measure dimensions, export files, snapshot state, inspect session state, and verify dependencies.
 
 ## Sandbox — what your `execute()` code can and can't do
@@ -430,6 +436,8 @@ before diffing it reuses the same recognition. Overlay rendering uses that same
 comparison through the Python API.
 
 ### `edit_feature`
+Alternatively supply `deepen_by` in mm (without `diameter`) for an open rectangular `section_recesses` channel or a `through_steps` feature with a +Z floor. The transaction checks the intended removal and STEP diff before committing. For source models prefer `execute_file` with named `design_parameters`; `measure_feature(shape, "wall"|"pocket"|"helix", ...)` inside `execute()` reports measured geometry separately from declarations. See [examples and limits](docs/feature-generators.md#实测与重建).
+
 Resize one plain through hole by its content-bound `feature_id` and `diameter`.
 `object_name` defaults to the current shape; `result_name` can preserve a named
 source. `protected_refs` is a JSON list of content-bound ids from the same part.

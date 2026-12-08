@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from datetime import datetime, timezone
 from typing import Any
@@ -88,6 +89,23 @@ def _revision_summary(shape: Any) -> dict[str, Any]:
     except Exception:
         summary["bbox"] = None
     return summary
+
+
+def _declared_parameters(namespace):
+    """只记录显式提供的有限标量副本，不把设计值当作实测结果。"""
+    values = namespace.get("design_parameters")
+    if type(values) is not dict or not 0 < len(values) <= 64:
+        return {}
+    for key, value in values.items():
+        if type(key) is not str or len(key) > 80 or not key.isidentifier():
+            return {}
+        if (
+            type(value) not in (float, int)
+            or not -1e100 < value < 1e100
+            or not math.isfinite(value)
+        ):
+            return {}
+    return {"declared_parameters": values.copy()}
 
 
 def execute_file_code(
@@ -187,6 +205,7 @@ def execute_file_code(
         )
 
     session.source_provenance = {
+        **_declared_parameters(session.namespace),
         "path": source_path,
         "sha256": source_sha256,
         "result_name": result_name
@@ -210,6 +229,7 @@ def execute_file_code(
                 "sha256": source_sha256,
                 "result_name": session.source_provenance["result_name"],
                 "snapshot": snapshot or None,
+                **_declared_parameters(session.namespace),
                 **_revision_summary(session.current_shape),
             }
         )
