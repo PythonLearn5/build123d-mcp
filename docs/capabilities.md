@@ -204,7 +204,7 @@ abs、pla、petg、nylon。
 | `find_bored_bosses` | 识别带孔凸台 |
 | `find_countersinks` | 识别沉孔（主径、钻径、角度） |
 | `find_teeth` | 识别直齿轮的齿数、齿顶/分度/齿根半径与无齿扇区 |
-| `diff_step` | 比较两个 STEP/对象，返回特征变化（适配/孤立/新增） |
+| `diff_step` | 比较两个 STEP/对象，返回特征变化（适配/孤立/新增），并附带匹配两侧的设计账本修订行（`revisions[]`） |
 | `edit_feature` | 通过 feature_id 编辑单个通孔尺寸 |
 
 ## 6. 导入导出
@@ -280,6 +280,19 @@ STEP 导出携带会话名作为标签。
 |------|------|
 | `verify_spec` | 对照设计意图规格检查构建的实体（PASS/FAIL/UNVERIFIED） |
 | `suggest_spec` | 从当前形状起草初始规格草稿 |
+
+## 10. 专家级工具（需 `--specialist-tools`）
+
+专家级/工艺特定诊断。按工具面收敛（#417）默认**不**暴露，需通过
+`--specialist-tools` 或 `BUILD123D_SPECIALIST_TOOLS=1` 启用。其中 DFM 引擎在会话内仍可直接调用
+（`execute()` 已注入 `dfm_check(shape, process, ...)`，无需 import——`import build123d_mcp.dfm`
+会被沙箱阻止）；`check_model`/`inspect_interference` 仅通过门控后的 MCP 工具提供。
+
+| 工具 | 说明 |
+|------|------|
+| `check_model` | 一次调用给出分级、可度量的形状体检结论；相比 `validate` 额外返回测量值、B-rep 诊断与特征计数，并可与声明的期望做容差比对 |
+| `inspect_interference` | 跨会话命名对象精确测量装配干涉/间隙；相比 `validate`/`compare(kind='fit')` 扫描全部相关配对 |
+| `dfm_check` | 针对四种工艺（printing/cnc/sheet/molding）的制造可行性（DFM）规则检查 |
 
 ## MCP 资源
 

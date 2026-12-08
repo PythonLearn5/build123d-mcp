@@ -1,4 +1,4 @@
-"""check_model / inspect_interference / compare_revisions — measured model checks.
+"""check_model / inspect_interference — measured model checks.
 
 Every verdict these tools return is read off the geometry (volume, bbox, exact
 intersection), so each test builds real solids and asserts the *measured* result,
@@ -9,7 +9,7 @@ import json
 
 from build123d_mcp.session import Session
 from build123d_mcp.tools.check_model import check_model
-from build123d_mcp.tools.compare_revisions import compare_revisions
+from build123d_mcp.tools.diff_step import diff_step
 from build123d_mcp.tools.execute_file import execute_file_code, read_source
 from build123d_mcp.tools.inspect_interference import inspect_interference
 
@@ -111,11 +111,11 @@ def test_inspect_interference_needs_two_objects():
 
 
 # --------------------------------------------------------------------------- #
-# compare_revisions
+# diff_step carries the design-ledger context (folded in from compare_revisions)
 # --------------------------------------------------------------------------- #
 
 
-def test_compare_revisions_attaches_design_history(tmp_path):
+def test_diff_step_attaches_design_history(tmp_path):
     session = Session()
     path = tmp_path / "model.py"
     path.write_text(
@@ -126,9 +126,10 @@ def test_compare_revisions_attaches_design_history(tmp_path):
     promoted = json.loads(execute_file_code(session, code, resolved, digest, result_name="base"))
     assert promoted["ok"] is True
 
-    # Diff the recorded revision against a differently sized registered object.
+    # Diff the recorded revision against a differently sized registered object;
+    # the design-ledger row for `base` rides along in revisions[].
     session.execute("from build123d import *\nshow(Box(4, 3, 6), 'taller')")
-    report = json.loads(compare_revisions(session, "base", "taller"))
+    report = json.loads(diff_step(session, "base", "taller"))
 
     assert "error" not in report
     assert report["revisions"][0]["revision"] == 0

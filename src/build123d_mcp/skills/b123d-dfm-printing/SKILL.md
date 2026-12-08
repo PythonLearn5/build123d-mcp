@@ -41,18 +41,21 @@ measures it from there.
 
 ## Check it
 
-From the MCP client, on a shape already in the session:
+From the MCP client, on a shape already in the session. The `dfm_check` MCP
+tool is a **specialist tool** — off the default surface (#417), registered only
+when the server runs with `--specialist-tools` / `BUILD123D_SPECIALIST_TOOLS=1`.
+The `execute()` path below needs no flag and is the default way to run the check:
 
 ```
 dfm_check(object_name="part", process="printing", technology="fdm")
 ```
 
-Inside `execute()`, call the engine directly on a shape in scope — same
-arguments, `object_name` replaced by the shape:
+Inside `execute()`, call the injected `dfm_check` engine directly on a shape in
+scope — same arguments, `object_name` replaced by the shape. No import is needed
+(the server injects `dfm_check`; `import build123d_mcp.dfm` is blocked by the
+sandbox):
 
 ```python
-from build123d_mcp.dfm import check as dfm_check
-
 report = dfm_check(part, "printing", technology="fdm",
                    build_volume="200x200x200", layer_height=0.2)
 print(report["status"])          # "ok" | "failed" | "not_checked"

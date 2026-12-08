@@ -647,6 +647,7 @@ def test_mcp_lists_all_tools():
         "find_bored_bosses",
         "find_countersinks",
         "find_hole_patterns",
+        "find_teeth",
         "inspect_features",
         "diff_step",
         "edit_feature",
@@ -655,13 +656,11 @@ def test_mcp_lists_all_tools():
         "install_skill",
         "suggest_view_layout",
         "analyze_printability",
-        "check_model",
-        "dfm_check",
-        "inspect_interference",
-        "compare_revisions",
     }
     # Experimental tools must NOT appear without the flag (#362).
     assert "verify_spec" not in names and "suggest_spec" not in names
+    # Specialist diagnostics stay off the default surface (#417).
+    assert {"check_model", "dfm_check", "inspect_interference"} & names == set()
 
 
 @_skip_mcp_on_win
@@ -672,6 +671,16 @@ def test_mcp_experimental_flag_enables_verify_tools():
 
     names = asyncio.run(_mcp_session(run, extra_args=("--experimental",)))
     assert {"verify_spec", "suggest_spec"} <= names
+
+
+@_skip_mcp_on_win
+def test_mcp_specialist_flag_enables_diagnostics():
+    async def run(mcp):
+        result = await mcp.list_tools()
+        return {t.name for t in result.tools}
+
+    names = asyncio.run(_mcp_session(run, extra_args=("--specialist-tools",)))
+    assert {"check_model", "dfm_check", "inspect_interference"} <= names
 
 
 def _tool_names(mcp_result):

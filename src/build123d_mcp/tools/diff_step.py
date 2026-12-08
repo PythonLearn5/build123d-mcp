@@ -12,6 +12,21 @@ from build123d_mcp.tools.inspect_features import compact
 _MAX_ROWS = 50
 
 
+def _match_revision_history(session, old: str, new: str) -> list[dict]:
+    """Design-ledger rows matching either side (by source path or result name).
+
+    Folded in from the former compare_revisions() tool (#417): a diff reads next
+    to *which* execute_file() revision produced each side.
+    """
+    history = getattr(session, "design_history", None) or []
+    wanted = {old, new}
+    rows: list[dict] = []
+    for index, row in enumerate(history):
+        if row.get("path") in wanted or row.get("result_name") in wanted:
+            rows.append({"revision": index, **row})
+    return rows
+
+
 def _signature(face):
     # Surface origins are parameterisation choices. For rotational surfaces,
     # compare the axis line's perpendicular origin rather than its axial gauge.
@@ -299,7 +314,10 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
     """Compare STEP paths or session objects with specify-core and analytic faces.
 
     Reports adapted/orphaned/new features plus bare plane offsets and tangential
-    moves. Counts are exact; expanded lists are bounded. render=True includes
+    moves. Counts are exact; expanded lists are bounded. The result also carries
+    ``revisions`` — the design-ledger rows whose source path or result name match
+    either side, so a diff reads next to which execute_file() revision produced it
+    (folded in from the former compare_revisions tool). render=True includes
     specify-core's overlay from the same comparison. A registered name
     wins over an identical path string. Feature ids include their STEP digest.
     The overlay adds little time next to recognition, but neither has its own
@@ -353,6 +371,9 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
                 "total": result["feature_changes_count"],
             }
         result.update(face_diff(before.document, after.document, report, before, after))
+        # Design-ledger context: which execute_file() revisions the two sides
+        # correspond to (folded in from the former compare_revisions tool).
+        result["revisions"] = _match_revision_history(session, old, new)
         text = json.dumps(result, separators=(",", ":"))
         if render:
             return {"report": text, "png": comparison["image"]}

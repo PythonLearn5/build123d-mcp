@@ -501,13 +501,20 @@ def design_audit(epsilon: float = 0.1, max_params: int = 8) -> str:
     return _resolve_session().design_audit(epsilon, max_params)
 
 
-@mcp.tool(annotations=_READ_ONLY)
+# --- Specialist tools (off by default) -------------------------------------- #
+# check_model / inspect_interference / dfm_check are expert or process-specific
+# diagnostics: check_model overlaps validate()/inspect_part, inspect_interference
+# widens compare(kind='fit'), and dfm_check is a process-specific rule engine.
+# Per the tool-surface consolidation (#417) they stay OFF the default surface and
+# are wired in by register_specialist_tools() only when --specialist-tools /
+# BUILD123D_SPECIALIST_TOOLS is set. The DFM engine remains reachable in-session
+# (injected as `dfm_check(...)`; the b123d-dfm-* skills show that path) — the
+# other two are only served as the gated MCP tool.
 def check_model(object_name: str = "", expect: str = "") -> str:
     """Run a graded, *measured* verdict on a shape in one call — the unified check entry. Unlike validate() (is the solid well-formed?), this returns the full evidence a check needs: the pre-export validity gate, measured numbers (volume, area, bbox, topology), exact B-rep diagnostics (topology errors, self-intersections, boundary edges) and recognised feature counts (holes, hole patterns, bosses, countersinks), each tagged with its evidence tier (structural / measured / recognised), plus optional tolerance checks against a declared expectation. Every verdict is read off the geometry — never inferred from "the modelling code ran". Returns a one-line digest followed by JSON: {status: ok|failed|not_checked, conformance:[{requirement, status:PASS|FAIL|UNVERIFIED, tier, actual, expected?, hint?}], summary:{pass, fail, unverified, conforms}, measurements, features, diagnostics, note}. UNVERIFIED is NOT a pass (the check was out of scope or inconclusive). expect is optional inline JSON, e.g. expect='{"envelope_mm": {"x": [39, 41]}, "volume_mm3": [9000, 11000], "solid_count": 1}'; envelope_mm/volume_mm3 bands use max(0.1mm, 1%) tolerance, counts are exact, an unrecognised key is UNVERIFIED. object_name: named object from show() (default: current shape)."""
     return _resolve_session().check_model(object_name, expect)
 
 
-@mcp.tool(annotations=_READ_ONLY)
 def inspect_interference(
     object_name: str = "", against: str = "", fit: str = "", min_volume: float = 0.001
 ) -> str:
@@ -600,6 +607,18 @@ def register_experimental_tools() -> None:
     for fn in (verify_spec, suggest_spec):
         if fn.__name__ not in existing:
             mcp.tool(annotations=_READ_ONLY)(fn)  # both are read-only conformance queries
+
+
+def register_specialist_tools() -> None:
+    """Register the expert/process-specific diagnostics (check_model,
+    inspect_interference, dfm_check) into the served tool set. Called by
+    ``cli.main()`` ONLY when ``--specialist-tools`` / ``BUILD123D_SPECIALIST_TOOLS``
+    is set — they stay off the default surface (#417). Idempotent: MCPServer warns
+    on duplicate registration, so guard on it."""
+    existing = {t.name for t in mcp._tool_manager.list_tools()}
+    for fn in (check_model, inspect_interference, dfm_check):
+        if fn.__name__ not in existing:
+            mcp.tool(annotations=_READ_ONLY)(fn)  # all three are read-only queries
 
 
 # Optional tool groups that a context-sensitive deployment can drop to slim the tool
@@ -703,7 +722,6 @@ def analyze_printability(
     )
 
 
-@mcp.tool(annotations=_READ_ONLY)
 def dfm_check(
     object_name: str = "",
     process: str = "printing",
@@ -1148,17 +1166,8 @@ def inspect_features(
 
 @mcp.tool(annotations=_READ_ONLY)
 def diff_step(old: str, new: str, render: bool = False) -> str | list:
-    """Compare STEP paths or registered objects using specify-core: adapted/orphaned/new features, measures, unchanged analytic faces and unclaimed planar offsets/tangential moves. Lists are bounded with exact counts. Analytic descriptors do not compare trim contours. render=True also returns specify-core's diff overlay image from the same comparison (orange modified, green added, red removed). Cached loaded parts reuse recognition after inspection. Recognition and the overlay have no deadline of their own: a part whose recognition is very slow can exhaust the worker budget and lose the session. A registered object name takes precedence over an identical path string. Use this to verify revisions; PMI migration is not task acceptance."""
+    """Compare STEP paths or registered objects using specify-core: adapted/orphaned/new features, measures, unchanged analytic faces and unclaimed planar offsets/tangential moves. Lists are bounded with exact counts. Analytic descriptors do not compare trim contours. Also attaches a revisions[] list — the design-ledger rows whose source path or result name match either side, so a diff reads next to which execute_file() revision produced it. render=True also returns specify-core's diff overlay image from the same comparison (orange modified, green added, red removed). Cached loaded parts reuse recognition after inspection. Recognition and the overlay have no deadline of their own: a part whose recognition is very slow can exhaust the worker budget and lose the session. A registered object name takes precedence over an identical path string. Use this to verify revisions; PMI migration is not task acceptance."""
     result = _resolve_session().diff_step(old, new, render)
-    if isinstance(result, dict):
-        return [TextContent(type="text", text=result["report"]), *marshal_render_view(result)]
-    return result
-
-
-@mcp.tool(annotations=_READ_ONLY)
-def compare_revisions(old: str, new: str, render: bool = False) -> str | list:
-    """Compare two revisions and attach any matching design-ledger context — diff_step() plus the session's version history. old/new are STEP paths or registered object names, exactly as diff_step accepts. Returns the diff_step report (adapted/orphaned/new features, measures, unchanged analytic faces, unclaimed planar offsets/tangential moves) with an extra revisions[] list: for each side that matches a recorded execute_file() revision (by source path or result name) it carries the row's revision index, UTC timestamp, SHA-256 source digest, snapshot name and key measures (volume, bbox) — so a diff is read next to which source revision produced it. render=True also returns specify-core's diff overlay image (orange modified, green added, red removed) from the same comparison. A registered object name takes precedence over an identical path string."""
-    result = _resolve_session().compare_revisions(old, new, render)
     if isinstance(result, dict):
         return [TextContent(type="text", text=result["report"]), *marshal_render_view(result)]
     return result

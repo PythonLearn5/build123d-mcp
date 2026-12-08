@@ -206,6 +206,7 @@ def _inspect_features(ws, tmp_path):
 def _diff_step(ws, tmp_path):
     r = json.loads(ws.diff_step("a", "b"))
     assert "error" not in r and r["planar_deltas_count"] > 0
+    assert "revisions" in r  # design-ledger context rides along (from compare_revisions)
 
 
 def _align_check(ws, tmp_path):
@@ -253,11 +254,6 @@ def _inspect_interference(ws, tmp_path):
     # inspect_interference prefixes a digest line before the JSON report.
     r = json.loads(ws.inspect_interference().split("\n\n", 1)[1])
     assert r["status"] == "ok" and r["summary"]["pairs"] == 1
-
-
-def _compare_revisions(ws, tmp_path):
-    r = json.loads(ws.compare_revisions("a", "b"))
-    assert "error" not in r and "revisions" in r
 
 
 def _resolve(ws, tmp_path):
@@ -381,7 +377,6 @@ SESSION_STATEFUL_TOOLS = {
     "check_model": _check_model,
     "dfm_check": _dfm_check,
     "inspect_interference": _inspect_interference,
-    "compare_revisions": _compare_revisions,
     "resolve": _resolve,
     "suggest_view_layout": _suggest_view_layout,
     "script": _script,

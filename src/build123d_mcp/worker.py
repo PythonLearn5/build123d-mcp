@@ -1200,10 +1200,6 @@ class WorkerSession:
     def diff_step(self, old: str, new: str, render: bool = False) -> str | dict:
         raise NotImplementedError
 
-    @_op(_tool(f"{_T}.compare_revisions:compare_revisions"), _exec_budget)
-    def compare_revisions(self, old: str, new: str, render: bool = False) -> str | dict:
-        raise NotImplementedError
-
     @_op(_tool(f"{_T}.edit_features:edit_feature"), _exec_budget)
     def edit_feature(
         self,

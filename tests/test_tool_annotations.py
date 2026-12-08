@@ -32,12 +32,8 @@ def test_read_only_query_tools_are_marked_read_only():
         "find_teeth",
         "inspect_features",
         "diff_step",
-        "compare_revisions",
         "session_state",
         "design_audit",
-        "check_model",
-        "dfm_check",
-        "inspect_interference",
         "analyze_printability",
         "render_view",
         "render_drawing",
@@ -99,6 +95,25 @@ def test_experimental_tools_are_read_only_when_enabled():
         assert a["suggest_spec"].read_only_hint is True
     finally:
         for name in ("verify_spec", "suggest_spec"):
+            try:
+                server.mcp.remove_tool(name)
+            except Exception:  # noqa: BLE001 - tolerate a not-registered tool
+                pass
+    assert set(_annotations()) == before  # singleton restored for other tests
+
+
+def test_specialist_tools_are_read_only_when_enabled():
+    # The specialist diagnostics are off the default surface (#417) and read-only
+    # when wired in by --specialist-tools.
+    before = set(_annotations())
+    assert {"check_model", "inspect_interference", "dfm_check"} & before == set()
+    server.register_specialist_tools()
+    try:
+        a = _annotations()
+        for n in ("check_model", "inspect_interference", "dfm_check"):
+            assert a[n].read_only_hint is True, n
+    finally:
+        for name in ("check_model", "inspect_interference", "dfm_check"):
             try:
                 server.mcp.remove_tool(name)
             except Exception:  # noqa: BLE001 - tolerate a not-registered tool

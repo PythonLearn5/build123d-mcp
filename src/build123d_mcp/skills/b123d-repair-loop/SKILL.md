@@ -37,9 +37,9 @@ is authoritative. Do not skip a verification step because the previous repair
    be the wrong solid.
 4. **Localise the failing feature.** `locate_gate_defects()` for gate failures;
    `find_holes()` / `find_hole_patterns()` / `find_bosses()` / `find_countersinks()`
-   to inventory recognised features; `diff_step(old, new)` or
-   `compare_revisions(old, new)` to see exactly which faces/features moved
-   between the last good revision and this one.
+   to inventory recognised features; `diff_step(old, new)` to see exactly which
+   faces/features moved between the last good revision and this one (it also
+   reports which design-ledger revisions match each side).
 5. **Classify the cause.** `last_error()` for the exact exception text, then
    `repair_advice(error_text, goal, context)` for the field-proven recipe that
    matches the defect class. Distinguish "self-introduced" (restore and rebuild
@@ -89,10 +89,10 @@ contract and require **each** of:
    `verify_spec` spec / `check_model(expect=...)` call. Every requirement that
    was PASS must still be PASS; a new FAIL is a regression even if the original
    defect is gone.
-3. **No collateral geometry change** — `diff_step(old, new)` /
-   `compare_revisions(old, new)` should show changes confined to the feature you
-   meant to touch (plus the defect's own faces). A large unclaimed planar offset
-   or a dropped feature elsewhere is the silent-break signature.
+3. **No collateral geometry change** — `diff_step(old, new)` should show changes
+   confined to the feature you meant to touch (plus the defect's own faces). A
+   large unclaimed planar offset or a dropped feature elsewhere is the
+   silent-break signature.
 
 If any of the three fails, treat it exactly like a failed repair: restore the
 baseline and try the next rung or a different approach. A fix that trades one

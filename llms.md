@@ -210,6 +210,19 @@ If no named parameters are found, the program uses inline magic constants and th
 
 ---
 
+### `check_model`
+> **Specialist — off by default.** Not registered unless the server was started with `--specialist-tools` / `BUILD123D_SPECIALIST_TOOLS=1`; a default deployment does not expose this tool (#417).
+
+Run a graded, **measured** verdict on a shape in one call — the unified check entry. Where `validate` answers "is the solid well-formed?" and `verify_spec` answers "did I build what was requested?", `check_model` returns the full evidence a check needs in one result: the pre-export validity gate, measured numbers (`volume`, `area`, `bbox`, topology), exact B-rep diagnostics (topology errors, self-intersections, boundary edges) and recognised feature counts (holes, hole patterns, bosses, countersinks), each tagged with its evidence tier (`structural` / `measured` / `recognised`), plus optional tolerance checks against a declared expectation. Overlaps `validate` / `inspect_part`, which is why it is kept off the default surface.
+
+**Inputs:**
+- `object_name` (string, default `""`) — named object from `show()`; empty = current shape
+- `expect` (string, default `""`) — optional inline JSON, e.g. `expect='{"envelope_mm": {"x": [39, 41]}, "volume_mm3": [9000, 11000], "solid_count": 1}'`
+
+**Returns:** a one-line digest plus JSON `{status: ok|failed|not_checked, conformance: [{requirement, status: PASS|FAIL|UNVERIFIED, tier, actual, expected?, hint?}], summary: {pass, fail, unverified, conforms}, measurements, features, diagnostics, note}`. `envelope_mm`/`volume_mm3` bands use `max(0.1 mm, 1%)` tolerance, counts exact, an unrecognised key is UNVERIFIED. Every verdict is read off the geometry — never inferred from "the modelling code ran".
+
+---
+
 ### `suggest_spec`
 > **Experimental — off by default.** Not registered unless the server was started with `--experimental` / `BUILD123D_EXPERIMENTAL=1`; a default deployment does not expose this tool (#362).
 
@@ -314,6 +327,21 @@ Check whether two named shapes intersect.
 
 ---
 
+### `inspect_interference`
+> **Specialist — off by default.** Not registered unless the server was started with `--specialist-tools` / `BUILD123D_SPECIALIST_TOOLS=1`; a default deployment does not expose this tool (#417).
+
+Exactly measure assembly interference / clearance across the session's named objects. Where `validate` reports pairwise overlap within one shape and `compare(kind='fit')` answers one explicit pair, `inspect_interference` scans every relevant pair: it computes the exact intersection volume and closest distance and classifies each pair as `interfering` / `touching` / `clear` / `not_checked`. A 0.3 mm air gap, an exact face contact and a wall-piercing overlap are distinguished by number, not by eye. Widens `compare(kind='fit')`, which is why it is kept off the default surface.
+
+**Inputs:**
+- `object_name` (string, default `""`) — scan this object against all others (default: all pairs among registered objects)
+- `against` (string, default `""`) — restrict to the single pair `object_name` (or the current shape) vs `against`
+- `fit` (string, default `""`) — comma-separated intentional-contact whitelist `'a:b,c:d'` (order-insensitive); those pairs are reported but never counted as failures
+- `min_volume` (float, default `0.001`) — intersection volume (mm³) above which an overlap is a real interference rather than tolerance noise at a shared face
+
+**Returns:** a one-line digest plus JSON `{status: ok|failed|not_checked, findings: [{code: "interference.overlap", severity, message, refs: {a, b}, value, limit, unit, source}], pairs: [{a, b, overlap_volume, distance, status, allowed}], summary, note}`.
+
+---
+
 ### `inspect_features`
 Inspect a STEP path or registered object (default current shape). A registered
 name wins over an identical path string. With no filters, returns measures plus
@@ -369,6 +397,18 @@ Ambiguity always fails in descriptor mode, even with `tol`.
 Copy returned ids verbatim, e.g. `holes:7@<digest>`: the suffix binds the id to
 STEP content. Re-inspect after any change; unbound/stale ids are refused.
 
+### `dfm_check`
+> **Specialist — off by default.** Not registered unless the server was started with `--specialist-tools` / `BUILD123D_SPECIALIST_TOOLS=1`; a default deployment does not expose this tool (#417). For DFM workflows prefer calling the engine inside `execute()` — see the `b123d-dfm-*` skills.
+
+Check a shape against **manufacturability (DFM) rules** for one process — the ported text-to-cad rule engine acting on the live build123d B-rep. Where `analyze_printability` covers FDM only (augura), `dfm_check` covers four processes with one result contract. Process-specific rule engine, kept off the default surface.
+
+**Inputs:**
+- `object_name` (string, default `""`) — named object from `show()`; empty = current shape
+- `process` (string, default `"printing"`) — `printing` | `cnc` | `sheet` | `molding`
+- Per-process options (defaults apply when omitted): **printing** — `technology` (`"fdm"`|`"sla"`), `nozzle`, `layer_height`, `build_volume` (`"X Y Z"`); **cnc** — `material`, `tools`, `axes` (3/4/5), `turning` (bool), `stock`; **sheet** — `thickness`, `sheet_size`; **molding** — `pull` (parting direction), `material`
+
+**Returns:** a one-line digest plus JSON `{process, status: ok|failed|not_checked, findings: [{code, severity, message, refs, value, limit, unit, source}], measurements, options, note}`. A finding's `value`/`limit`/`source` lets the rule be traced and the fix justified. `not_checked` means the shape could not be measured (e.g. no solid); a rule that does not apply is never a failure.
+
 ### `diff_step`
 Compare `old` and `new`, each a STEP path or registered object name. Registered
 names take precedence over identical path strings. Returns adapted/orphaned/new
@@ -377,6 +417,10 @@ features, complete measures, analytic planar motion and unclaimed changes.
 changed with a feature; their centroid changes are not labelled plane motion.
 Lists are bounded with omission counts. Analytic signatures do not prove trim
 contour equality. `render=True` includes specify-core's native diff overlay.
+Also attaches a `revisions[]` list — the design-ledger rows (from
+`execute_file()` revisions) whose source path or result name matches either side
+— so a diff reads next to *which* revision produced each side (folded in from the
+former `compare_revisions` tool).
 
 Use this for revision verification. The former shape comparison route now
 returns an error directing callers here, including a bare `compare(a, b)`.

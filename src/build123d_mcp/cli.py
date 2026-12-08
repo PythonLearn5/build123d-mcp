@@ -261,6 +261,15 @@ Part library file format (Python, any .py file under --library path):
         "and suggest_spec). Off by default. Overrides BUILD123D_EXPERIMENTAL env var.",
     )
     parser.add_argument(
+        "--specialist-tools",
+        action="store_true",
+        default=os.environ.get("BUILD123D_SPECIALIST_TOOLS", "").lower() in ("1", "true", "yes"),
+        help="Enable expert/process-specific diagnostics (check_model, "
+        "inspect_interference, dfm_check) on top of the default surface. Off by default; "
+        "the default tool set is unchanged when it is not set (#417). Overrides "
+        "BUILD123D_SPECIALIST_TOOLS env var.",
+    )
+    parser.add_argument(
         "--viewer-socket",
         metavar="PATH",
         default=os.environ.get("BUILD123D_VIEWER_SOCKET", ""),
@@ -369,6 +378,9 @@ Part library file format (Python, any .py file under --library path):
 
     if args.experimental:
         server.register_experimental_tools()
+
+    if args.specialist_tools:
+        server.register_specialist_tools()
 
     disabled_groups = tuple(g.strip() for g in args.disable_tool_groups.split(",") if g.strip())
     enabled_tools = tuple(t.strip() for t in args.tools.split(",") if t.strip())
