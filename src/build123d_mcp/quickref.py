@@ -600,6 +600,18 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
                 "stepped_hole_tool(diameter, counter_diameter, depth, counter_depth, *, frame=Plane.XY)",
             ),
             ("pocket_tool", "pocket_tool(points, depth, *, frame=Plane.XY)"),
+            ("drawing_pocket", "drawing_pocket(segments, termination, *, frame=Plane.XY)"),
+            ("drawing_holes", "drawing_holes(holes, *, frame=Plane.XY)"),
+            ("inspect_window", "inspect_window(shape, z, inside, checks, *, frame=Plane.XY)"),
+            ("inspect_regions", "inspect_regions(shape, regions, *, tol_mm3=1e-5)"),
+            (
+                "inspect_hole_table",
+                "inspect_hole_table(shape, z, holes, *, frame=Plane.XY, tol_mm=0.01)",
+            ),
+            (
+                "inspect_sector",
+                "inspect_sector(shape, z, teeth, phase, root, tip, *, frame=Plane.XY, tol_mm=0.1, expected_count=None, expected_ends=None, tol_deg=0.1)",
+            ),
             ("gusset_rib", "gusset_rib(length, height, thickness, *, frame=Plane.XY)"),
             (
                 "advanced_solid",

@@ -1,5 +1,7 @@
 # build123d-mcp — LLM Reference
 
+Drawing-based cutouts: `drawing_pocket`, `drawing_holes`, `inspect_window`, `inspect_hole_table`, `inspect_regions`, `inspect_sector`. See [analytic profiles, independent inspection and offline scan registration](docs/drawing-features.md).
+
 Use the injected `advanced_solid(kind, **parameters)` for `variable_screw`, `helical_gear`, `internal_gear`, `gear_rack`, and `twisted_blade`. Heavy geometry runs in a bounded child. Honeycomb, cubic lattice and gyroid meshes are offline STL jobs only. See [recipes, budgets and measured limits](docs/advanced-shapes.md).
 
 Injected into `execute()` (no import): `keyway_tool`, `ring_groove_tool`, `stepped_hole_tool`, `pocket_tool`, `gusset_rib`, `helical_shaft`, `transition_tube`. Use `list_helpers()` for signatures and `build123d://quickref` for runnable examples. See [feature generator recipes and limits](docs/feature-generators.md).

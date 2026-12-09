@@ -1,5 +1,7 @@
 # build123d-mcp — LLM 参考
 
+图纸异形孔用 `drawing_pocket`（单环解析线弧）、`drawing_holes`（逐孔）；实测用 `inspect_window`、`inspect_hole_table`、`inspect_regions`、`inspect_sector`。[可运行配方、STEP 复测与扫描叠图](drawing-features.md)。未确认的边界和终止面不能按均布或包围盒补齐。
+
 高难度实体使用已注入的 `advanced_solid("helical_gear", teeth=20)` 等配方。蜂窝、点阵、Gyroid 是离线 STL，不是会话实体。见[参数、支持范围和作业预算](advanced-shapes.md)。
 
 `execute()` 已注入 `keyway_tool`、`ring_groove_tool`、`stepped_hole_tool`、`pocket_tool`、`gusset_rib`、`helical_shaft` 和 `transition_tube`。见[参数、适用范围与可运行配方](feature-generators.md)；无需 import。

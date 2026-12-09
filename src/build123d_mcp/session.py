@@ -56,6 +56,12 @@ _INJECTED = frozenset(
         "ring_groove_tool",
         "stepped_hole_tool",
         "pocket_tool",
+        "drawing_pocket",
+        "drawing_holes",
+        "inspect_window",
+        "inspect_regions",
+        "inspect_hole_table",
+        "inspect_sector",
         "gusset_rib",
         "helical_shaft",
         "transition_tube",
@@ -861,10 +867,24 @@ class Session:
         self.namespace["align_check"] = align_check
 
         from build123d_mcp import feature_generators as fg
+        from build123d_mcp.drawing_features import (
+            drawing_holes,
+            drawing_pocket,
+            inspect_hole_table,
+            inspect_regions,
+            inspect_window,
+        )
         from build123d_mcp.feature_evidence import measure_feature
+        from build123d_mcp.sector_evidence import inspect_sector
 
         for fn in (
             measure_feature,
+            drawing_pocket,
+            drawing_holes,
+            inspect_window,
+            inspect_regions,
+            inspect_hole_table,
+            inspect_sector,
             fg.keyway_tool,
             fg.ring_groove_tool,
             fg.stepped_hole_tool,
