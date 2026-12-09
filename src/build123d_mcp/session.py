@@ -963,8 +963,9 @@ class Session:
             coincident rim face can't silently drop material). `base`'s rim should
             reach the gear's tip radius. toothless=(start_deg, end_deg) leaves that
             sector's teeth off the rim, kept out to sector_base_radius (default: the
-            root radius). phase_deg rotates the tooth pattern (e.g. 180/teeth to
-            centre a toothless sector on a half-pitch). Returns the cut shape."""
+            root radius); the sector is named in the final frame. phase_deg rotates
+            the tooth pattern (e.g. 180/teeth to put a whole tooth on the sector
+            centre). Returns the cut shape."""
             from build123d_mcp.geometry_helpers import toothed_rim as _impl
 
             return _impl(

@@ -364,11 +364,14 @@ def toothed_rim(
 
     module/teeth/pressure_angle/addendum/dedendum/samples: as :func:`spur_gear`.
     toothless: optional ``(start_deg, end_deg)`` sector whose teeth are left off
-        the rim (wrap-aware).
+        the rim (wrap-aware). The sector is named in the FINAL frame (after
+        ``phase_deg``) — the same frame the retained land is built in.
     sector_base_radius: radius the toothless sector keeps its material at (e.g.
         the part's toothless land radius). Defaults to the gear's root radius.
-    phase_deg: rotate the whole tooth pattern about +Z (e.g. ``180/teeth`` to
-        centre a toothless sector on a half-pitch boundary).
+    phase_deg: rotate the tooth pattern about +Z. Because ``toothless`` is
+        interpreted in the final frame, a non-zero phase shifts which teeth fall
+        inside the sector: e.g. ``180/teeth`` (a half pitch) moves a whole tooth
+        onto the sector centre, turning an 18-tooth gap into a 17-tooth gap.
     margin: radial clearance on the bounding cylinder (> 0 avoids a coincident
         face on the rim).
 
@@ -401,6 +404,17 @@ def toothed_rim(
     r_f = r_p - (1.25 * module if dedendum is None else float(dedendum))
     sector_r = r_f if sector_base_radius is None else float(sector_base_radius)
 
+    # ``toothless`` names the sector in the FINAL (post-phase) frame, the same
+    # frame the retained land wedge below is built in. The profile is generated
+    # pre-rotation, so shift the window back by ``phase_deg``; the removed teeth
+    # and the retained land then land on the same physical sector. Feeding the
+    # unshifted window leaves them half a pitch apart, which drops a whole tooth
+    # (an 85-tooth rim reads as 84) and skews the gap off-centre.
+    pre_toothless = (
+        None
+        if toothless is None
+        else (float(toothless[0]) - phase_deg, float(toothless[1]) - phase_deg)
+    )
     gear = involute_spur_gear(
         module=module,
         teeth=teeth,
@@ -409,7 +423,7 @@ def toothed_rim(
         addendum=addendum,
         dedendum=dedendum,
         samples=samples,
-        toothless=toothless,
+        toothless=pre_toothless,
     )
     gear = Pos(0, 0, z0) * Rot(0, 0, phase_deg) * gear
 

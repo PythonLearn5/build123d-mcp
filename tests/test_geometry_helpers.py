@@ -123,6 +123,24 @@ def test_toothed_rim_cuts_teeth_into_a_blank(session):
     assert tr["toothless"]["missing_teeth"] == 5
 
 
+def test_toothed_rim_phase_rotates_the_toothless_sector_with_the_pattern(session):
+    # phase_deg must rotate the retained toothless land together with the teeth:
+    # half a pitch (180/teeth) moves a whole tooth onto 270°, so the 60° sector
+    # now spans four teeth (not five) and stays centred on 270°. Feeding the
+    # unshifted window instead would drop five teeth and skew the sector to 277.5°.
+    session.execute(
+        "from build123d import *\n"
+        "blank = Cylinder(52.5, 10, align=(Align.CENTER, Align.CENTER, Align.MIN))"
+        " - Cylinder(8, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))\n"
+        "rim = toothed_rim(blank, module=4, teeth=24, z0=0, z1=10, "
+        "toothless=(240, 300), sector_base_radius=50, phase_deg=180/24)"
+    )
+    session.execute("tr = find_teeth(rim)")
+    tr = session.namespace["tr"]
+    assert tr["toothless"]["center_deg"] == pytest.approx(270.0, abs=0.5)
+    assert tr["toothless"]["missing_teeth"] == 4
+
+
 def test_toothed_rim_rejects_bad_bounds(session):
     assert "Error" in session.execute(
         "toothed_rim(Box(10, 10, 10), module=4, teeth=24, z0=5, z1=5)"
