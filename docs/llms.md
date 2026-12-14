@@ -275,12 +275,12 @@ result = bp.part
 
 **输入：**
 - `filename`（字符串）—— 目标路径；缺少扩展名时会自动追加
-- `format`（字符串，默认 `"step"`）—— `"step"`、`"stl"`、`"dxf"`、`"svg"`，或逗号分隔的如 `"step,stl"` 或 `"dxf,svg"`。3D 实体 → step/stl；2D Sketch/带尺寸图纸 → dxf/svg。跨该边界混用维度会报错，并明确指向正确的工具。
+- `format`（字符串，默认 `"step"`）—— `"step"`、`"stl"`、`"3mf"`、`"glb"`、`"obj"`、`"dxf"`、`"svg"`，或逗号分隔的如 `"step,stl"` 或 `"dxf,svg"`。3D 实体 → step/stl/3mf/glb/obj；2D Sketch/带尺寸图纸 → dxf/svg。跨该边界混用维度会报错，并明确指向正确的工具。
 - `object_name`（字符串，默认 `""`）—— 来自 `show()` 的命名对象；`"*"` 把所有命名对象作为组合装配导出；空 = `current_shape`
 
 **返回：** 导出文件的路径，外加一行健全性检查，回显所导出形状的体积/包围盒/面数（2D 则为包围盒/边数）—— 确认写入了正确的、非退化的对象
 
-STEP 为下游 CAD 工具保留精确几何。STL 用于基于网格的工作流（3D 打印、切片器、GitHub 预览）。
+STEP 为下游 CAD 工具保留精确几何。STL 用于基于网格的工作流（3D 打印、切片器、GitHub 预览）。OBJ 与 glb（`format="obj"` / `"glb"`）是零依赖的三角网格交换格式，面向 3D 查看器与 Web/GL 管线（three.js、Blender、pyvista）—— 二者复用与 STL/3MF 相同的剖分网格，且仅携带顶点位置。
 
 STEP 导出会带上会话名称作为标签，使下游 CAD 工具看到带命名实体的结构化装配：
 - `export("part.step", object_name="bracket")` —— 实体标记为 `bracket`

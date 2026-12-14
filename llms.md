@@ -311,12 +311,12 @@ Export a shape to a file.
 
 **Inputs:**
 - `filename` (string) — target path; extension auto-appended if missing
-- `format` (string, default `"step"`) — `"step"`, `"stl"`, `"dxf"`, `"svg"`, or comma-separated like `"step,stl"` or `"dxf,svg"`. 3D solids → step/stl; 2D Sketches/dimensioned drawings → dxf/svg. Mixing dimensions across that boundary errors with a clear pointer at the right tool.
+- `format` (string, default `"step"`) — `"step"`, `"stl"`, `"3mf"`, `"glb"`, `"obj"`, `"dxf"`, `"svg"`, or comma-separated like `"step,stl"` or `"dxf,svg"`. 3D solids → step/stl/3mf/glb/obj; 2D Sketches/dimensioned drawings → dxf/svg. Mixing dimensions across that boundary errors with a clear pointer at the right tool.
 - `object_name` (string, default `""`) — named object from `show()`; `"*"` to export all named objects as a combined assembly; empty = `current_shape`
 
 **Returns:** path(s) of exported file(s), plus a sanity line echoing the exported shape's volume/bbox/face count (bbox/edge count for 2D) — confirms the right, non-degenerate object was written
 
-STEP preserves exact geometry for downstream CAD tools. STL is for mesh-based workflows (3D printing, slicers, GitHub preview).
+STEP preserves exact geometry for downstream CAD tools. STL is for mesh-based workflows (3D printing, slicers, GitHub preview). OBJ and glb (`format="obj"` / `"glb"`) are zero-dependency triangle-mesh interchanges for 3D viewers and web/GL pipelines (three.js, Blender, pyvista) — both reuse the same tessellation as STL/3MF and carry positions only.
 
 STEP exports carry session names as labels so downstream CAD tools see structured assemblies with named bodies:
 - `export("part.step", object_name="bracket")` — body labelled `bracket`

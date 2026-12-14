@@ -225,8 +225,15 @@ abs、pla、petg、nylon。
 |------|------|
 | STEP | CAD 交换格式（B-Rep，精确曲面） |
 | STL | 网格格式（3D 打印） |
+| 3MF | 最小核心规范网格（单对象、无颜色/材质），面向切片软件 |
+| GLB | 二进制 glTF 三角网格，供 three.js / Blender / pyvista 等查看器与 Web 管线 |
+| OBJ | Wavefront OBJ 三角网格 |
 | DXF | 2D CAD 图纸 |
 | SVG | 矢量图（2D 预览） |
+
+GLB 与 OBJ 复用与 STL/3MF 相同的 `tessellate()` 网格（顶点位置一致），
+均为零依赖实现（GLB 复用查看器的 glTF 2.0 编码器，OBJ 为标准库文本写出）；
+仅含 POSITION，查看器自行推导平面法线。
 
 支持逗号分隔多格式：`export("part.step", format="step,stl")`。
 STEP 导出携带会话名作为标签。

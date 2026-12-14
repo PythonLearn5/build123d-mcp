@@ -4,6 +4,14 @@
 
 ### Added
 
+- `glb` (binary glTF) and `obj` (Wavefront OBJ) join `export()` as 3D
+  triangle-mesh formats, for handing a model straight to 3D viewers and web/GL
+  pipelines (three.js, Blender, pyvista, trimesh). Both reuse the same
+  `tessellate()` mesh as STL/3MF, so vertex positions match; glb reuses the
+  live-viewer's glTF 2.0 encoder and obj is written with the stdlib — **no new
+  third-party dependency and no new MCP tool** (formats on the existing
+  `export`), so the default tool surface is unchanged.
+
 - `find_teeth` recognises a spur gear on a session object: tooth count, tip/
   pitch/root radii, module, and any toothless sector (start/end/centre angle,
   span, missing teeth) — read from the vertices at the addendum radius, because

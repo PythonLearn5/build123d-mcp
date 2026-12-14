@@ -1333,6 +1333,75 @@ def test_export_3mf_entries_are_consistent(session, tmp_path, monkeypatch):
     assert all(i.compress_type == zipfile.ZIP_DEFLATED for i in infos.values())
 
 
+def test_export_glb(session, tmp_path, monkeypatch):
+    """glb is a valid binary glTF 2.0 container whose POSITION/index accessor
+    counts match the tessellation of the exported shape. Structural check only —
+    no reader dependency — so it runs wherever the exporter does."""
+    import struct
+
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Box(10, 10, 10)")
+    export_file(session, "out", "glb")
+
+    blob = (tmp_path / "out.glb").read_bytes()
+    magic, version, total_len = struct.unpack_from("<III", blob, 0)
+    assert magic == 0x46546C67  # "glTF"
+    assert version == 2
+    assert total_len == len(blob)
+
+    json_len, json_type = struct.unpack_from("<II", blob, 12)
+    assert json_type == 0x4E4F534A  # "JSON"
+    gltf = json.loads(blob[20 : 20 + json_len])
+    assert gltf["asset"]["version"] == "2.0"
+    assert gltf["meshes"][0]["primitives"][0]["mode"] == 4  # TRIANGLES
+
+    verts, tris = session.current_shape.tessellate(0.001, 0.1)
+    assert gltf["accessors"][0]["count"] == len(verts)  # POSITION (VEC3)
+    assert gltf["accessors"][1]["count"] == len(tris) * 3  # index SCALARs
+
+    # BIN chunk is present and its declared length reaches the end of the file
+    # (encode_glb 4-byte-pads both chunks, so the lengths must line up exactly).
+    bin_off = 20 + json_len
+    bin_len, bin_type = struct.unpack_from("<II", blob, bin_off)
+    assert bin_type == 0x004E4942  # "BIN\0"
+    assert bin_off + 8 + bin_len == len(blob)
+
+
+def test_export_obj(session, tmp_path, monkeypatch):
+    """obj is well-formed Wavefront text: one object line, one `v` per vertex,
+    one `f` per triangle with in-range 1-based indices."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "show(Box(10, 10, 10), 'widget')")
+    export_file(session, "out", "obj", object_name="widget")
+
+    lines = (tmp_path / "out.obj").read_text().splitlines()
+    verts, tris = session.objects["widget"].tessellate(0.001, 0.1)
+
+    assert [ln for ln in lines if ln.startswith("o ")] == ["o widget"]
+    v_lines = [ln for ln in lines if ln.startswith("v ")]
+    f_lines = [ln for ln in lines if ln.startswith("f ")]
+    assert len(v_lines) == len(verts)
+    assert len(f_lines) == len(tris)
+
+    n_verts = len(verts)
+    for ln in f_lines:
+        idx = [int(tok) for tok in ln.split()[1:]]
+        assert len(idx) == 3
+        assert all(1 <= i <= n_verts for i in idx)
+
+
+def test_export_rejects_glb_obj_for_2d_shape(session, tmp_path, monkeypatch):
+    """glb/obj are 3D-only, so a 2D Sketch must be rejected with the drawing hint,
+    and an unknown format still lists every supported one."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Rectangle(10, 10)")
+    for fmt in ("glb", "obj"):
+        with pytest.raises(ValueError, match="2D shape as"):
+            export_file(session, "bad", fmt)
+    with pytest.raises(ValueError, match="Use: step, stl, 3mf, glb, obj, dxf, svg"):
+        export_file(session, "bad", "gltf")
+
+
 def _write_partial_then_fail(shape, path, *args, **kwargs):
     """Stand-in for a writer killed mid-file: leaves bytes behind, then dies."""
     with open(path, "wb") as f:
@@ -1621,8 +1690,9 @@ def test_export_echoes_sanity_line_2d(session, tmp_path, monkeypatch):
 
 def test_export_invalid_format(session):
     execute_code(session, "result = Box(10, 10, 10)")
+    # "gltf" is a plausible near-miss for the supported "glb" but is not a format.
     with pytest.raises(ValueError, match="Unknown format"):
-        export_file(session, "out", "obj")
+        export_file(session, "out", "gltf")
 
 
 def test_export_path_traversal_rejected(session):

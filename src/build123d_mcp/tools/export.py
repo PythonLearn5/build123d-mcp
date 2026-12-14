@@ -18,11 +18,16 @@ from build123d_mcp.tools._paths import safe_output_path
 _EXPORT_MESH_MARGIN_S = 15
 _EXPORT_MESH_MIN_S = 10
 
-_VALID_FORMATS = ("step", "stl", "3mf", "dxf", "svg")
+_VALID_FORMATS = ("step", "stl", "3mf", "glb", "obj", "dxf", "svg")
 
-# How many mesh elements to buffer before pushing them into the 3MF zip stream.
-# Large enough that the per-write overhead is negligible, small enough that peak
-# memory stays flat regardless of mesh size.
+# The 3D (solid/mesh) formats; everything else is a 2D drawing format. Kept as
+# one list so the export_file() boundary check and its error message cannot drift
+# apart as formats are added.
+_3D_FORMATS = ("step", "stl", "3mf", "glb", "obj")
+
+# How many mesh elements to buffer before pushing them into a streaming writer
+# (the 3MF XML part, the OBJ text). Large enough that the per-write overhead is
+# negligible, small enough that peak memory stays flat regardless of mesh size.
 _MESH_XML_FLUSH_EVERY = 4096
 
 # Prefix for the atomic-write temp file. Deliberately not dot-hidden, so a temp
@@ -327,10 +332,56 @@ def _write_3mf(shape, abs_path: str) -> None:
             _stream_model_part(fh, verts, tris, core_ns)
 
 
+def _glb_write(shape, abs_path: str) -> None:
+    """Write a triangle mesh as binary glTF (glb).
+
+    Reuses the viewer's zero-dependency glTF 2.0 encoder
+    (``build123d_mcp.viewer.encode_glb``) over the same ``tessellate()`` mesh the
+    STL/3MF writers use, so the export adds a standard mesh-interchange format
+    (read by three.js' ``GLTFLoader``, Blender, pyvista, trimesh) with no new
+    third-party dependency. The mesh carries POSITION only; glTF clients compute
+    flat normals, as the spec prescribes when NORMAL is absent."""
+    from build123d_mcp.viewer import encode_glb
+
+    verts, tris = shape.tessellate(0.001, 0.1)
+    data = encode_glb(((v.X, v.Y, v.Z) for v in verts), tris)
+    with open(abs_path, "wb") as f:
+        f.write(data)
+
+
+def _obj_write(shape, abs_path: str) -> None:
+    """Write a triangle mesh as Wavefront OBJ.
+
+    Same ``tessellate()`` call as the STL/3MF/glb writers, so vertex positions
+    match those exports exactly. OBJ face indices are 1-based and the vertices are
+    emitted in ``tessellate()`` order, so no re-indexing is needed. Normals are
+    omitted — OBJ makes them optional and viewers derive flat normals from the
+    faces. stdlib only, like the 3MF/glb writers."""
+    verts, tris = shape.tessellate(0.001, 0.1)
+    # An OBJ object name is a single token; collapse whitespace so a label with a
+    # newline cannot break the `o` line.
+    label = " ".join((getattr(shape, "label", "") or "build123d_mcp").split())
+
+    buf: list[str] = [f"o {label}\n"]
+    with open(abs_path, "w", encoding="utf-8") as f:
+        for v in verts:
+            buf.append(f"v {v.X} {v.Y} {v.Z}\n")
+            if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                f.write("".join(buf))
+                buf.clear()
+        for t in tris:
+            buf.append(f"f {t[0] + 1} {t[1] + 1} {t[2] + 1}\n")
+            if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                f.write("".join(buf))
+                buf.clear()
+        if buf:
+            f.write("".join(buf))
+
+
 def _is_2d(shape) -> bool:
     """True if the shape has no solid content (Sketch, Compound of edges, etc.).
     Used to decide whether to write 2D formats (DXF/SVG) or fall through to
-    3D formats (STEP/STL)."""
+    3D formats (STEP/STL/3MF/glb/obj)."""
     try:
         return len(shape.solids()) == 0
     except Exception:
@@ -494,6 +545,10 @@ def _write_one(shape, abs_path: str, fmt: str) -> None:
             _stl_write(shape, tmp_path)
         elif fmt == "3mf":
             _write_3mf(shape, tmp_path)
+        elif fmt == "glb":
+            _glb_write(shape, tmp_path)
+        elif fmt == "obj":
+            _obj_write(shape, tmp_path)
         elif fmt == "dxf":
             _write_dxf(shape, tmp_path)
         elif fmt == "svg":
@@ -519,22 +574,24 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
         raise ValueError("No format specified.")
     unknown = [f for f in formats if f not in _VALID_FORMATS]
     if unknown:
-        raise ValueError(f"Unknown format(s) '{', '.join(unknown)}'. Use: step, stl, 3mf, dxf, svg")
+        raise ValueError(
+            f"Unknown format(s) '{', '.join(unknown)}'. Use: step, stl, 3mf, glb, obj, dxf, svg"
+        )
 
     # Sanity: 2D shapes can only export 2D formats; 3D shapes can only export 3D.
     is_2d = _is_2d(shape)
     if is_2d:
-        bad_2d = [f for f in formats if f in ("step", "stl", "3mf")]
+        bad_2d = [f for f in formats if f in _3D_FORMATS]
         if bad_2d:
             raise ValueError(
                 f"Cannot export 2D shape as {bad_2d}. Use 'dxf' or 'svg' for 2D drawings."
             )
     else:
-        bad_3d = [f for f in formats if f in ("dxf", "svg")]
+        bad_3d = [f for f in formats if f not in _3D_FORMATS]
         if bad_3d:
             raise ValueError(
-                f"Cannot export 3D shape as {bad_3d}. Use 'step', 'stl', or '3mf' for 3D solids; "
-                f'use render_view(format="dxf") for the projected 2D outline.'
+                f"Cannot export 3D shape as {bad_3d}. Use 'step', 'stl', '3mf', 'glb', or 'obj' "
+                f'for 3D solids; use render_view(format="dxf") for the projected 2D outline.'
             )
 
     exported = []
@@ -544,6 +601,8 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
             "step": ".step",
             "stl": ".stl",
             "3mf": ".3mf",
+            "glb": ".glb",
+            "obj": ".obj",
             "dxf": ".dxf",
             "svg": ".svg",
         }[fmt]
@@ -625,7 +684,8 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
                     "non-manifold/refined face-tessellation) would not be caught here."
                 )
         else:
-            # STL-only export (no STEP path to hand the subprocess): gate in-process.
+            # Mesh-only export (STL/3MF/glb/obj, no STEP path to hand the
+            # subprocess): gate the in-memory shape in-process.
             report = _gate_report(gate_shape, exact=True)
             if not report["passes_gate"]:
                 suffix += (
