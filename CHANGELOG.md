@@ -123,6 +123,11 @@
   0.11 (CI covers 0.10, 0.11 and 0.13). Recognition now uses specify-core and its bundled recogniser.
   Markdown is excluded from `ruff format`, which reflows code blocks in docs
   from ruff 0.17.
+- **Deployment doc restructured around the two transports.** `docs/deployment.md`
+  now opens with a stdio-vs-Streamable-HTTP chooser and keeps only what each mode
+  needs — uv + client config for stdio; render libraries, `[http]` install,
+  systemd, firewall and the `/mcp` URL for HTTP — dropping the Docker-free
+  narrative and trimming the parameter/troubleshooting tables to the essentials.
 
 ## v0.3.91
 
