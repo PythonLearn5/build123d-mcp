@@ -1,112 +1,92 @@
 # 部署 — stdio 与 Streamable HTTP
 
-> **本项目是基于开源版本修改、尚未发布的本地版本。** 所有安装与运行都必须指向
-> **本地仓库路径**，不要使用 PyPI 上同名的 `build123d-mcp@latest`。
+> 本项目是基于开源版本修改、尚未发布的本地版本：所有安装/运行都指向**本地仓库路径**，
+> 勿用 PyPI 上同名的 `build123d-mcp@latest`。
 
-服务器支持两种接入模式，按场景二选一。两种模式用的是**同一套工具面**，区别只在连接方式。
-
-| 模式 | 传输 | 适用场景 | 服务器进程 |
+| 模式 | 传输 | 场景 | 服务器进程 |
 |---|---|---|---|
-| **stdio**（默认） | 标准输入输出 | 单机本地 | 由 AI 客户端拉起的本地子进程 |
-| **Streamable HTTP** | HTTP / ASGI | 局域网、远程、多人 | 常驻服务（systemd） |
+| **stdio**（默认） | 标准输入输出 | 单机本地 | 客户端拉起的本地子进程 |
+| **Streamable HTTP** | HTTP / ASGI | 局域网 / 远程 / 多人 | 常驻服务（systemd） |
 
-> 相关：[项目总览](project-overview.md)、[架构文档](architecture.md)（§3 传输、§8 信任边界）、
-> [安全模型](security.md)、[Live Viewer](live-viewer.md)。
+> 相关：[项目总览](project-overview.md)、[架构文档](architecture.md)、[安全模型](security.md)、[Live Viewer](live-viewer.md)。
 
 ---
 
-## 模式 A：stdio（本地，推荐单机使用）
+## 模式 A：stdio（单机，推荐）
 
-服务器由客户端在本机拉起，**无需手动安装任何 CAD 依赖**——首次运行时 `uv` 会自动解析并
-安装 build123d + OpenCascade，之后走缓存。agent 侧只要会讲 MCP 即可。
+前置：本机装 [uv](https://github.com/astral-sh/uv)（在 PATH 即可）+ 一个支持 MCP 的客户端。
 
-**前置**：本机安装 [uv](https://github.com/astral-sh/uv)（在 PATH 上即可）+ 一个支持 MCP 的客户端。
-
-**步骤**
-
-1. 在**本地仓库目录**确认可启动（路径以本机为例，按实际替换）：
+1. 在本地仓库目录确认可启动（路径按实际替换）：
 
    ```bash
    uv run --directory "/data/build123d-mcp" --python 3.12 build123d-mcp --version
    ```
 
-2. 把下面这段加入客户端的 MCP 配置（`args` 里的仓库路径改成你的实际路径）：
+2. 把下面配置加进客户端（`args` 里的仓库路径改成实际路径）：
 
    ```json
    {
      "mcpServers": {
        "build123d-mcp": {
          "command": "uv",
-         "args": [
-           "run", "--directory", "/data/build123d-mcp",
-           "--python", "3.12", "build123d-mcp"
-         ]
+         "args": ["run", "--directory", "/data/build123d-mcp", "--python", "3.12", "build123d-mcp"]
        }
      }
    }
    ```
 
-  ```bash
-  run
-  --project
-  /data/build123d-mcp
-  --no-sync
-  build123d-mcp
-  ```
+   配置位置：Claude Code 项目 `.mcp.json` 或 `~/.claude/mcp.json`；Claude Desktop
+   `~/.config/Claude/claude_desktop_config.json`；Cursor `~/.cursor/mcp.json`。
 
-   配置位置：
-   - Claude Code：项目 `.mcp.json` 或 `~/.claude/mcp.json`
-   - Claude Desktop：`~/.config/Claude/claude_desktop_config.json`
-   - Cursor：`~/.cursor/mcp.json`（或 Settings → MCP）
+3. 重启客户端生效。
 
-3. 重启客户端即完成。
-
-`uv run --directory` **始终使用仓库当前代码**——改完代码重启客户端即生效，无需重新安装。
-首次运行会稍慢（下载依赖），此后走缓存。Python 3.11–3.14 均受支持。
+`uv run --directory` 始终用仓库当前代码——改完代码重启客户端即可，无需重新安装。
 
 ---
 
 ## 模式 B：Streamable HTTP（局域网 / 远程常驻）
 
-服务器常驻，客户端用 URL 接入。先把**本地仓库**放到服务器上（`git clone` 或直接拷贝），
 下文以路径 `/data/build123d-mcp`、IP `192.168.15.110`、端口 `8796` 为例。
+**前置**：`Ubuntu 22.04 / 24.04` + `sudo`；端口 `8796` 可用；内存 ≥ 4 GB（每个 CAD 会话对应一个
+加载 OCC 的 Worker 子进程）。
 
-**前置**：`Ubuntu 22.04 / 24.04` 服务器 + `sudo`；端口 `8796` 可用；内存 ≥ 4 GB（每个 CAD 会话
-对应一个加载 OCC 的 Worker 子进程，常驻数百 MB）。下文安装命令均按 Ubuntu（`apt-get` / `ufw`）给出。
-
-### 1. 安装系统渲染依赖（无显示器服务器必需）
+### 1. 系统渲染依赖（无显示器服务器必需）
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
-    libegl1 libgl1 libsm6 libxext6 libxrender1
+sudo apt-get install -y --no-install-recommends libegl1 libgl1 libsm6 libxext6 libxrender1
 ```
 
 缺这些会导致 `render_view` 渲染失败。
 
 ### 2. 从本地仓库安装（带 HTTP 传输）
 
+**方式 A：专用用户（推荐）**
+
 ```bash
-# 用专用用户运行，便于权限与资源隔离
 sudo useradd --create-home --shell /bin/bash b123d
 sudo -u b123d -H bash -lc 'curl -LsSf https://astral.sh/uv/install.sh | sh'
-
-# 从本地仓库路径安装，而非 PyPI（本项目未发布）
 sudo -u b123d -H bash -lc 'uv tool install --python 3.12 "/data/build123d-mcp[http]"'
 ```
 
-`[http]` 提供 `uvicorn`，不装它无法使用 `--transport http`。可执行文件位于
-`/home/b123d/.local/bin/build123d-mcp`。**更新代码后重跑上面这条 install 命令**（`uv tool install`
-装的是快照，不会自动跟随源码变化）。
+可执行文件位于 `/home/b123d/.local/bin/build123d-mcp`。
+
+> **方式 B（直接用 root，不新建用户）**：去掉 `sudo -u b123d -H bash -lc '…'` 包裹，直接以 root
+> 执行上面两条（若未装 uv，先 `curl -LsSf https://astral.sh/uv/install.sh | sh`，
+> `export PATH="$HOME/.local/bin:$PATH"`）；可执行文件位于 `/root/.local/bin/build123d-mcp`。
+
+> 从**本地仓库路径**安装，勿用 PyPI。`[http]` 提供 `uvicorn`，缺了无法用 `--transport http`。
+> `uv tool install` 装的是快照，**改代码后要重跑 install**。
 
 ### 3. 前台试运行
 
 ```bash
 sudo -u b123d -H bash -lc 'cd /data/build123d-mcp && \
   BUILD123D_TRANSPORT=http BUILD123D_HOST=0.0.0.0 BUILD123D_PORT=8796 \
-  BUILD123D_ALLOWED_HOSTS="192.168.15.110,192.168.15.110:*" \
-  build123d-mcp'
+  BUILD123D_ALLOWED_HOSTS="192.168.15.110,192.168.15.110:*" build123d-mcp'
 ```
+
+> **方式 B**：去掉 `sudo -u b123d -H bash -lc '…'` 包裹，先 `export PATH="$HOME/.local/bin:$PATH"` 直接执行。
 
 在**另一台**机器冒烟测试（返回 MCP 协议层错误即说明在监听，而非连接被拒）：
 
@@ -117,8 +97,8 @@ curl -i http://192.168.15.110:8796/mcp
 确认无误后 `Ctrl+C`。
 
 > **为什么必须配 `ALLOWED_HOSTS`**：HTTP 传输默认启用 DNS-rebinding 防护，只接受 Host 为
-> `localhost` / `127.0.0.1` / `::1` 的请求，**与 `--host` 绑定无关**。用 IP 访问时 Host 头是
-> `192.168.15.110:8796`，需显式加入白名单；`:*` 表示匹配任意端口。本地回环默认项始终保留。
+> `localhost` / `127.0.0.1` / `::1` 的请求，**与 `--host` 绑定无关**；用 IP 访问需显式加白名单，
+> `:*` 表示匹配任意端口。
 
 ### 4. 常驻（systemd）
 
@@ -142,6 +122,8 @@ Environment=BUILD123D_PORT=8796
 Environment=BUILD123D_ALLOWED_HOSTS=192.168.15.110,192.168.15.110:*
 Environment=BUILD123D_MAX_SESSIONS=4
 Environment=BUILD123D_SESSION_IDLE_TIMEOUT=3600
+# 可选：额外读写授权根，多个用 : 分隔
+# Environment=BUILD123D_ALLOWED_ROOTS=/data/build123d-mcp/shared
 
 ExecStart=/home/b123d/.local/bin/build123d-mcp
 
@@ -161,8 +143,10 @@ sudo systemctl enable --now build123d-mcp
 journalctl -u build123d-mcp -f
 ```
 
-导出文件落在 `WorkingDirectory`；如需访问其他目录，追加
-`Environment=BUILD123D_ALLOWED_ROOTS=/data/build123d-mcp/shared`（多个根用 `:` 分隔）。
+> **方式 B**：`User/Group` 改 `root`、`ExecStart` 改 `/root/.local/bin/build123d-mcp`，`mkdir` 后
+> 无需 `chown`。注意 `/root` 默认 `700`，**非 root 的 MCP 客户端无法执行其下文件**——此时改用方式 A。
+
+导出文件落在 `WorkingDirectory`。
 
 ### 5. 防火墙
 
@@ -172,39 +156,27 @@ sudo ufw allow from 192.168.15.0/24 to any port 8796 proto tcp
 
 ### 6. 客户端接入
 
-地址统一为 `http://192.168.15.110:8796/mcp`。
+地址：`http://192.168.15.110:8796/mcp`。
 
 ```bash
-# Claude Code
 claude mcp add --transport http build123d-mcp http://192.168.15.110:8796/mcp
 ```
 
 ```json
-// VS Code / Cursor
-{
-  "mcpServers": {
-    "build123d-mcp": { "url": "http://192.168.15.110:8796/mcp" }
-  }
-}
+{ "mcpServers": { "build123d-mcp": { "url": "http://192.168.15.110:8796/mcp" } } }
 ```
 
-字段名以各客户端文档为准，核心是一个指向 `/mcp` 的 URL。（VS Code 用 `"servers"` +
-`"type": "http"`。）
-
-**多客户端各自独立会话（可选）**：服务端设 `BUILD123D_MAX_SESSIONS > 1`，客户端加
-`Mcp-Cad-Session` 头（值为稳定句柄）。句柄仅是命名空间标识，**不是认证**。
+> VS Code 用 `"servers"` + `"type": "http"`。
+> 多客户端独立会话（可选）：服务端设 `BUILD123D_MAX_SESSIONS > 1`，客户端加 `Mcp-Cad-Session` 头
+> （仅命名空间标识，**不是认证**）。
 
 ---
 
 ## 安全要点
 
-- HTTP 模式**没有内建认证**，且暴露可执行代码的工具面 → **仅限受信任局域网**；对外必须加
-  认证网关 / 反向代理，勿直接暴露 `8796`。
-- **保持沙箱默认开启**，不要在生产加 `--no-sandbox` / `--allow-all-imports`（详见
-  [安全模型](security.md)）。
-- `BUILD123D_MAX_SESSIONS` 按内存设定；用 `BUILD123D_SESSION_IDLE_TIMEOUT` 及时回收子进程。
-
----
+- HTTP 模式**没有内建认证**，且暴露可执行代码 → **仅限受信任局域网**；对外必须加认证网关，勿直接暴露 `8796`。
+- 保持沙箱默认开启，勿在生产用 `--no-sandbox` / `--allow-all-imports`。
+- `BUILD123D_MAX_SESSIONS` 按内存设定，用 `BUILD123D_SESSION_IDLE_TIMEOUT` 及时回收子进程。
 
 ## 参数速查
 
@@ -223,25 +195,21 @@ claude mcp add --transport http build123d-mcp http://192.168.15.110:8796/mcp
 
 完整参数见 `build123d-mcp --help`。
 
----
-
 ## 常见问题
 
 | 现象 | 处理 |
 |---|---|
 | `Invalid Host header` / 连接被拒 | `BUILD123D_ALLOWED_HOSTS` 未含访问地址（含 `:*`） |
 | 本机可连、局域网不可连 | 防火墙未放行 `8796`，或 `BUILD123D_HOST` 仍是 `127.0.0.1` |
-| 启动报 `Worker process failed to start` | 环境阻止创建子进程；勿用严苛沙箱包装，或改用 `--in-process`（削弱崩溃隔离） |
+| 启动报 `Worker process failed to start` | 环境阻止创建子进程；改用 `--in-process`（削弱崩溃隔离） |
 | 渲染失败 | 缺图形库，见模式 B 步骤 1 |
 | `--transport http` 报缺 uvicorn | 安装时漏了 `[http]` |
-| 改了代码但行为没变 | `uv tool install` 是快照：重跑 install 并 `systemctl restart`（stdio 模式用 `uv run --directory` 则重启客户端即可） |
-| 服务被 OOM 杀死 | 降低 `BUILD123D_MAX_SESSIONS`，或设 `MemoryMax` 并扩容 |
-
----
+| 改了代码但行为没变 | `uv tool install` 是快照：重跑 install 并 `systemctl restart` |
+| 服务被 OOM 杀死 | 降低 `BUILD123D_MAX_SESSIONS`，或设 `MemoryMax` |
 
 ## 一句话总结
 
 - **单机**：装 `uv`，客户端配 `uv run --directory <本地仓库> …`，改代码重启客户端即生效。
-- **局域网 / 远程**：把本地仓库放到服务器，`uv tool install --python 3.12 "/data/build123d-mcp[http]"`
-  （**从本地路径安装，勿用 PyPI**），配图形库与 Host 白名单，systemd 常驻并监听 `8796`，
+- **局域网 / 远程**：仓库放服务器，`uv tool install --python 3.12 "/data/build123d-mcp[http]"`
+  （**从本地路径、勿用 PyPI**），配图形库与 Host 白名单，systemd 常驻并监听 `8796`，
   客户端连 `http://<host>:8796/mcp`；**仅限受信任网络，对外加认证网关**。
