@@ -324,3 +324,94 @@ def test_render_budget_timeout_retries_preview_once(monkeypatch):
     assert out["png"] == b"PREVIEW_PNG"
     assert "coarse preview" in out["fallback"]
     assert calls[1] == (render._QUALITY["preview"], 40)
+
+
+# --------------------------------------------------------------------------- #
+# Colour: render_view must paint what export() carries. The VTK/tessellation
+# stages are stubbed so the assertion is about the colour each actor gets, not
+# about the raster.
+# --------------------------------------------------------------------------- #
+
+
+def _stub_paint(monkeypatch) -> dict:
+    """Record the ``(name, verts, tris, colour)`` rows handed to VTK."""
+    seen: dict = {}
+
+    def _tessellate(items, _tess, _budget=0):
+        return {name: ([(0.0, 0.0, 0.0)], [(0, 1, 2)]) for name, _shape, _c in items}, []
+
+    def _render(shape_data, *_args, **_kwargs):
+        seen["rows"] = [(row[0], row[3]) for row in shape_data]
+        return b"PAINTED_PNG"
+
+    monkeypatch.setattr(render, "_tessellate_shapes_bounded", _tessellate)
+    monkeypatch.setattr(render, "_vtk_render_tesselated", _render)
+    return seen
+
+
+def _material_session(*lines: str):
+    from build123d_mcp.session import Session
+
+    s = Session()
+    s.execute("from build123d import *")
+    for line in lines:
+        s.execute(line)
+    return s
+
+
+def test_render_paints_set_material_colour(monkeypatch):
+    """A tagged part previews in its material colour instead of palette lightblue."""
+    from build123d_mcp.tools.render import render_view
+
+    s = _material_session("show(set_material(Box(10, 10, 10), 'brass'), 'b')")
+    seen = _stub_paint(monkeypatch)
+
+    out = render_view(s, "iso", "b")
+
+    assert out["png"] == b"PAINTED_PNG"
+    assert seen["rows"] == [("b", "#c9a24b")]
+
+
+def test_render_splits_multi_material_assembly_per_body(monkeypatch):
+    """A Compound of differently-materialised bodies becomes one actor per colour,
+    while its untagged body still falls through to the palette."""
+    from build123d_mcp.tools.render import render_view
+
+    s = _material_session(
+        "a = set_material(Box(10, 10, 10), 'brass')\n"
+        "b = set_material(Box(8, 8, 8).moved(Location(Vector(20, 0, 0))), '45#钢')\n"
+        "c = Box(6, 6, 6).moved(Location(Vector(40, 0, 0)))\n"
+        "show(Compound(label='asm', children=[a, b, c]), 'asm')",
+    )
+    seen = _stub_paint(monkeypatch)
+
+    render_view(s, "iso", "asm")
+
+    assert seen["rows"] == [("asm#0", "#c9a24b"), ("asm#1", "#b4b4b4"), ("asm#2", "lightblue")]
+
+
+def test_render_keeps_palette_without_materials(monkeypatch):
+    """Regression: an untagged session renders in the same palette colours as before."""
+    from build123d_mcp.tools.render import render_view
+
+    s = _material_session(
+        "show(Box(10, 10, 10), 'one')",
+        "show(Cylinder(5, 10), 'two')",
+    )
+    seen = _stub_paint(monkeypatch)
+
+    render_view(s, "iso", "one,two")
+
+    assert seen["rows"] == [("one", "lightblue"), ("two", "lightcoral")]
+
+
+def test_render_explicit_colour_outranks_material(monkeypatch):
+    """``objects='name:color'`` is the caller speaking directly — it wins over the look."""
+    from build123d_mcp.tools.render import render_view
+
+    s = _material_session("show(set_material(Box(10, 10, 10), 'brass'), 'b')")
+    seen = _stub_paint(monkeypatch)
+
+    render_view(s, "iso", "b:red")
+
+    assert seen["rows"] == [("b", "red")]

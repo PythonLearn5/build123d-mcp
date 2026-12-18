@@ -148,6 +148,10 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 **2D 自动检测**：当对象是 Sketch 或无实体的 Compound（工程图）时，
 `format="png"` 自动切换到 ezdxf + matplotlib 栅格化。
 
+**3D 着色优先级**（与导出一致）：`objects="name:color"` 显式颜色 > `set_material`
+的材质色 > 调色板。多材质装配逐 body 上色，因此预览看到的分色和 3MF/GLB 文件里的分色相同。
+（`colors=` 只作用于 2D 工程图的图层配色。）
+
 ### Live Viewer
 
 通过 `--viewer-socket PATH` 启用，实时流式传输网格到外部 3D 查看器：
@@ -223,17 +227,23 @@ abs、pla、petg、nylon。
 
 | 格式 | 说明 |
 |------|------|
-| STEP | CAD 交换格式（B-Rep，精确曲面） |
-| STL | 网格格式（3D 打印） |
-| 3MF | 最小核心规范网格（单对象、无颜色/材质），面向切片软件 |
+| STEP | CAD 交换格式（B-Rep，精确曲面），颜色走原生 CAF |
+| STL | 网格格式（3D 打印），仅几何 |
+| 3MF | 核心规范网格，面向切片软件；已知材质时写出 `<basematerials>` 颜色组 |
 | GLB | 二进制 glTF 三角网格，供 three.js / Blender / pyvista 等查看器与 Web 管线 |
-| OBJ | Wavefront OBJ 三角网格 |
+| OBJ | Wavefront OBJ 三角网格（带材质时附 `.mtl` 边车） |
 | DXF | 2D CAD 图纸 |
 | SVG | 矢量图（2D 预览） |
 
-GLB 与 OBJ 复用与 STL/3MF 相同的 `tessellate()` 网格（顶点位置一致），
-均为零依赖实现（GLB 复用查看器的 glTF 2.0 编码器，OBJ 为标准库文本写出）；
-仅含 POSITION，查看器自行推导平面法线。
+GLB/OBJ/3MF 复用与 STL 相同的 `tessellate()` 网格（顶点位置一致），均为零依赖实现
+（GLB 复用查看器的 glTF 2.0 编码器，OBJ/3MF 为标准库文本写出），查看器自行推导平面法线。
+
+材质（外观）：`material` 接受工程牌号（`45#钢`、`6061`、`304`、`brass`、`尼龙`）或 `#rrggbb`；
+代码里 `set_material(shape, 'brass')` 打过的标签优先于该参数；`object_name="*"` 的装配逐 body 各带一种材质。
+GLB 写 `pbrMetallicRoughness`（baseColor + metallic/roughness），OBJ 写 `.mtl` 的 Kd/Ns 加 Pr/Pm，
+3MF 写 `displaycolor="#RRGGBBAA"`（仅颜色，无金属度/粗糙度），STL 无材质概念。
+同一份材质表也喂给 `render_view` 与 Live Viewer，所以"预览色 = 导出色"；碳钢取中性灰 `#b4b4b4`，
+避免查看器的冷光把偏蓝的灰推成淡紫。
 
 支持逗号分隔多格式：`export("part.step", format="step,stl")`。
 STEP 导出携带会话名作为标签。

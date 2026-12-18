@@ -12,6 +12,28 @@
   third-party dependency and no new MCP tool** (formats on the existing
   `export`), so the default tool surface is unchanged.
 
+- **An engineering material now travels with the mesh exports.** `set_material(shape,
+  "45#钢", finish="阳极氧化")` inside `execute()` resolves a grade/family key or `#rrggbb`
+  to a look (sRGB colour + metallic/roughness) that rides on the shape, and `export()`
+  takes the same thing as a `material` argument — a tagged shape wins over the argument,
+  and `object_name="*"` emits one look per body. glb writes glTF `pbrMetallicRoughness`,
+  obj a companion `.mtl` (`Kd`/`Ns` plus `Pr`/`Pm`), and 3MF a core-spec
+  `<basematerials>` group; STEP keeps its native CAF colour and STL stays geometry-only.
+  The 3MF reference is `pid` + `pindex`, *not* a `material` attribute — lib3mf ignores
+  unknown attributes, so a `material=`-style file reads back fine with every colour
+  silently lost, which no structural XML check would notice; the test therefore round-trips
+  through `Mesher()` and asserts the restored `shape.color`. Still stdlib-only (no new
+  dependency, no new MCP tool), and an export without a material keeps its exact
+  pre-material bytes, pinned by the existing `_stream_model_part` signature spy.
+
+- **The off-screen preview paints the material too.** `render_view` ignored `set_material`
+  and drew every part in palette colours, so a preview contradicted the 3MF/GLB the same
+  session had just exported. Colour resolution now goes through the same arbiter the
+  encoders use: an explicit `objects="name:color"` token still wins, then the shape's look,
+  and only then the palette — so a render with no materials is byte-for-byte the picture it
+  always was. A `Compound` whose bodies carry different looks is split per body, which is why
+  the preview keys are `name#0`, `name#1`, … and their labels read the same way.
+
 - `find_teeth` recognises a spur gear on a session object: tooth count, tip/
   pitch/root radii, module, and any toothless sector (start/end/centre angle,
   span, missing teeth) — read from the vertices at the addendum radius, because
@@ -96,6 +118,12 @@
   exception as a `ToolError` carrying the original text.
 
 ### Changed
+
+- **The default steel is neutral grey `#b4b4b4`, not `#b4b4be`.** The old albedo carried a
+  10/255 blue bias, and a viewer's cool key light pushed that reading as lavender — the stock
+  look for a machine part should be the grey of the metal, so the table entry is now exactly
+  `R == G == B`. `DEFAULT_LOOK["color_hex"]` is derived from the table instead of repeating it,
+  and the live viewer's fallback reads the same tuple, so there is one steel colour to change.
 
 - Replace direct quiddity recognition with specify-core 0.1.16, supporting
   Python 3.11–3.14. STEP bytes load in memory; cached loaded parts recognise

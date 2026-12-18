@@ -84,6 +84,74 @@ def test_encode_glb_4byte_aligned_chunks():
     assert bin_len % 4 == 0
 
 
+def test_encode_glb_without_material_is_byte_identical_to_default():
+    """The no-material path is the pre-material behaviour — passing None explicitly
+    must not change a single byte (export/viewer rely on this for regression)."""
+    assert encode_glb(_VERTS, _TRIS) == encode_glb(_VERTS, _TRIS, None)
+    assert "materials" not in _parse_glb(encode_glb(_VERTS, _TRIS))[0]
+
+
+def test_encode_glb_with_material_writes_pbr():
+    from build123d_mcp.viewer import encode_glb as enc
+
+    look = {"name": "steel", "rgb": (180, 180, 190), "metallic": 0.9, "roughness": 0.35}
+    gltf, _ = _parse_glb(enc(_VERTS, _TRIS, look))
+    assert "materials" in gltf
+    mat = gltf["materials"][0]["pbrMetallicRoughness"]
+    assert gltf["meshes"][0]["primitives"][0]["material"] == 0
+    assert mat["metallicFactor"] == 0.9
+    assert mat["roughnessFactor"] == 0.35
+    # baseColorFactor is linear RGBA; red channel of 180/255 sRGB rounds above it.
+    base = mat["baseColorFactor"]
+    assert len(base) == 4 and abs(base[3] - 1.0) < 1e-6
+    assert 0.4 < base[0] < 180 / 255.0  # srgb_to_linear darkens the display value
+
+
+def test_encode_glb_translucent_material_sets_blend():
+    from build123d_mcp.viewer import encode_glb as enc
+
+    look = {
+        "name": "glass",
+        "rgb": (200, 220, 240),
+        "metallic": 0.0,
+        "roughness": 0.1,
+        "alpha": 0.5,
+    }
+    gltf, _ = _parse_glb(enc(_VERTS, _TRIS, look))
+    assert gltf["materials"][0]["alphaMode"] == "BLEND"
+    assert gltf["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][3] == 0.5
+
+
+def test_encode_glb_parts_single_material_matches_encode_glb():
+    """A one-part encode_glb_parts with no material equals the plain encoder, and a
+    materialised single part carries exactly that material."""
+    from build123d_mcp.viewer import encode_glb_parts
+
+    assert encode_glb_parts([{"verts": _VERTS, "tris": _TRIS, "material": None}]) == encode_glb(
+        _VERTS, _TRIS
+    )
+    look = {"name": "alu", "rgb": (200, 205, 210), "metallic": 0.8, "roughness": 0.4}
+    gltf, _ = _parse_glb(encode_glb_parts([{"verts": _VERTS, "tris": _TRIS, "material": look}]))
+    assert len(gltf["materials"]) == 1
+    assert gltf["materials"][0]["name"] == "alu"
+
+
+def test_encode_glb_parts_dedups_shared_materials():
+    from build123d_mcp.viewer import encode_glb_parts
+
+    steel = {"name": "steel", "rgb": (180, 180, 190), "metallic": 0.9, "roughness": 0.35}
+    brass = {"name": "brass", "rgb": (200, 160, 60), "metallic": 0.9, "roughness": 0.3}
+    parts = [
+        {"verts": _VERTS, "tris": _TRIS, "material": steel},
+        {"verts": _VERTS, "tris": _TRIS, "material": steel},  # shared -> one entry
+        {"verts": _VERTS, "tris": _TRIS, "material": brass},
+    ]
+    gltf, _ = _parse_glb(encode_glb_parts(parts))
+    assert len(gltf["materials"]) == 2
+    indices = [p["primitives"][0]["material"] for p in gltf["meshes"]]
+    assert indices[0] == indices[1] and indices[2] != indices[0]
+
+
 def test_encode_frame_layout():
     frame = encode_frame({"type": "RESET", "seq": 7}, b"")
     (jlen,) = struct.unpack_from(">I", frame, 0)

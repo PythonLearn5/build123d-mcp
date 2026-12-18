@@ -393,6 +393,18 @@ def _op_pull_viewer_deltas(session: Any, args: dict, library_index: Any) -> Any:
 
         shapes = [(name, objects[name], None) for name in upsert_names]
         meshes, _failed = _tessellate_shapes_bounded(shapes, _QUALITY["standard"])
+        # Carry each shape's attached material (set via set_material) alongside
+        # its mesh so the live viewer renders the same PBR look as export. A
+        # shape with no look stays a bare (verts, tris) pair — byte-identical to
+        # the untextured path and to what older deltas carried.
+        if meshes:
+            from build123d_mcp.materials import look_from_shape
+
+            for name in list(meshes):
+                look = look_from_shape(objects[name])
+                if look is not None:
+                    verts, tris = meshes[name]
+                    meshes[name] = (verts, tris, look)
 
     # Advance the baseline only for shapes we actually tessellated (drop removed
     # ones). A shape that failed tessellation is left dirty, so the next pull
@@ -930,7 +942,13 @@ class WorkerSession:
         raise NotImplementedError
 
     @_op(_tool(f"{_T}.export:export_file"), _export_budget)
-    def export_file(self, filename: str, format: str = "step", object_name: str = "") -> str:
+    def export_file(
+        self,
+        filename: str,
+        format: str = "step",
+        object_name: str = "",
+        material: str = "",
+    ) -> str:
         raise NotImplementedError
 
     @_op(_tool(f"{_T}.export:bank_candidate"), _export_budget)

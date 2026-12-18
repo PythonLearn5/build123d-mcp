@@ -138,6 +138,8 @@ result = bp.part
 
 每个命名对象以不同的颜色渲染。每次重大改动后调用它，以可视方式验证几何。
 
+**3D 着色优先级** —— 与网格导出器同一套顺序，因此"预览色 = 导出色"：`objects="name:color"` 显式颜色 > `set_material()` 的材质色 > 自动调色板。用不同材质标注过的 `Compound` 会逐 body 拆开，每块按自己的颜色预览（标签随之变成 `name#0`、`name#1`……）。没有材质的形状与引入材质之前渲染结果完全相同。`colors=` 参数只作用于 2D 工程图的图层配色，3D PNG/SVG 不消费它。
+
 ---
 
 ### `measure`
@@ -277,10 +279,11 @@ result = bp.part
 - `filename`（字符串）—— 目标路径；缺少扩展名时会自动追加
 - `format`（字符串，默认 `"step"`）—— `"step"`、`"stl"`、`"3mf"`、`"glb"`、`"obj"`、`"dxf"`、`"svg"`，或逗号分隔的如 `"step,stl"` 或 `"dxf,svg"`。3D 实体 → step/stl/3mf/glb/obj；2D Sketch/带尺寸图纸 → dxf/svg。跨该边界混用维度会报错，并明确指向正确的工具。
 - `object_name`（字符串，默认 `""`）—— 来自 `show()` 的命名对象；`"*"` 把所有命名对象作为组合装配导出；空 = `current_shape`
+- `material`（字符串，默认 `""`）—— 面向 glb/obj/3mf 外观的工程牌号/家族（`45#钢`、`6061`、`304`、`brass`、`尼龙`）或 `#rrggbb`；代码里用 `set_material(shape, ...)` 打过的形状保留自身外观并优先于该参数
 
 **返回：** 导出文件的路径，外加一行健全性检查，回显所导出形状的体积/包围盒/面数（2D 则为包围盒/边数）—— 确认写入了正确的、非退化的对象
 
-STEP 为下游 CAD 工具保留精确几何。STL 用于基于网格的工作流（3D 打印、切片器、GitHub 预览）。OBJ 与 glb（`format="obj"` / `"glb"`）是零依赖的三角网格交换格式，面向 3D 查看器与 Web/GL 管线（three.js、Blender、pyvista）—— 二者复用与 STL/3MF 相同的剖分网格，且仅携带顶点位置。
+STEP 为下游 CAD 工具保留精确几何。STL 用于基于网格的工作流（3D 打印、切片器、GitHub 预览）。OBJ、glb 与 3MF（`format="obj"` / `"glb"` / `"3mf"`）是零依赖的三角网格交换格式 —— glb/obj 面向 3D 查看器与 Web/GL 管线（three.js、Blender、pyvista），3MF 面向切片器 —— 三者复用与 STL 相同的剖分网格，顶点位置一致。已知材质时它们同时携带外观：glb 写 glTF `pbrMetallicRoughness`，obj 写配套 `.mtl`（Kd/Ns 加 Pr/Pm），3MF 写 `<basematerials>` 颜色组（`displaycolor="#RRGGBBAA"`，仅颜色）；查看器自行推导平面法线，STL 仍只有几何。
 
 STEP 导出会带上会话名称作为标签，使下游 CAD 工具看到带命名实体的结构化装配：
 - `export("part.step", object_name="bracket")` —— 实体标记为 `bracket`

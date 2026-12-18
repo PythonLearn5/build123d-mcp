@@ -220,8 +220,9 @@ def _publish_deltas() -> None:
         viewer.remove(name)
     for name, mesh in deltas.get("upsert", {}).items():
         try:
-            verts, tris = mesh
-            viewer.upsert(name, verts, tris)
+            verts, tris = mesh[:2]
+            material = mesh[2] if len(mesh) > 2 else None
+            viewer.upsert(name, verts, tris, material)
         except Exception:  # noqa: BLE001 - skip a malformed mesh, keep the rest
             continue
 
@@ -454,7 +455,7 @@ def render_view(
     mode: str = "auto",
     projection: str = "perspective",
 ) -> list:
-    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction accepts top, bottom, front, rear, side, left, right, or iso. quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation apply after the preset. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. projection: perspective (default) or orthographic — use orthographic for top/front/side views that must show true proportions (the 3D PNG path only; SVG/DXF is already parallel). label_objects and highlights add PNG labels; colors controls object/layer colours."""
+    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction accepts top, bottom, front, rear, side, left, right, or iso. quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation apply after the preset. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. projection: perspective (default) or orthographic — use orthographic for top/front/side views that must show true proportions (the 3D PNG path only; SVG/DXF is already parallel). label_objects and highlights add PNG labels; colors controls object/layer colours. 3D colour order matches the mesh exports: an objects "name:color" token, then the look from set_material (a Compound with mixed looks previews each body in its own colour), then the palette."""
     result = _resolve_session().render_view(
         direction=direction,
         objects=objects,
@@ -808,9 +809,9 @@ def inspect_part(
 
 
 @mcp.tool(annotations=_IDEMPOTENT)
-def export(filename: str, format: str = "step", object_name: str = "") -> str:
-    """Export model. format: step, stl, 3mf, glb, obj, dxf, svg, or comma-separated list e.g. 'step,stl' or 'dxf,svg'. 3D shapes (solids) export to step/stl/3mf/glb/obj; 2D shapes (Sketches and dimensioned drawings composed via build123d.drafting) export to dxf/svg. 3mf is a minimal core-spec mesh export (single object, no color/material) intended for slicers (Bambu Studio, PrusaSlicer, Orca). glb is binary glTF and obj is Wavefront OBJ — zero-dependency triangle-mesh interchanges for 3D viewers and web/GL pipelines (three.js, Blender, pyvista, trimesh); they carry POSITION only and viewers derive flat normals. Use step for downstream CAD interop instead. Mixing 2D and 3D formats for the same shape errors with a clear message. object_name: named object from show(), '*' to export all named shapes as a combined assembly (default: current shape). STEP exports carry the session names as labels — single-object exports use the object_name, '*' exports produce a Compound labelled 'assembly' with each child labelled by its show() name. Downstream CAD tools (FreeCAD, Fusion) will see the structured assembly with named bodies. Use dxf for engineering-drawing handoff to other CAD tools; svg for embedding in docs/wikis. The result echoes the exported shape's volume/bbox/face count (or bbox/edge count for 2D) as a final sanity check that the right, non-degenerate object was written."""
-    return _resolve_session().export_file(filename, format, object_name)
+def export(filename: str, format: str = "step", object_name: str = "", material: str = "") -> str:
+    """Export model. format: step, stl, 3mf, glb, obj, dxf, svg, or comma-separated list e.g. 'step,stl' or 'dxf,svg'. 3D shapes (solids) export to step/stl/3mf/glb/obj; 2D shapes (Sketches and dimensioned drawings composed via build123d.drafting) export to dxf/svg. 3mf is a core-spec mesh export intended for slicers (Bambu Studio, PrusaSlicer, Orca); it carries colour only (a <basematerials> group), no metallic/roughness. glb is binary glTF and obj is Wavefront OBJ — zero-dependency triangle-mesh interchanges for 3D viewers and web/GL pipelines (three.js, Blender, pyvista, trimesh); they carry POSITION plus a PBR material when one is known (see material/object_name below) and viewers derive flat normals. Use step for downstream CAD interop instead. Mixing 2D and 3D formats for the same shape errors with a clear message. object_name: named object from show(), '*' to export all named shapes as a combined assembly (default: current shape). STEP exports carry the session names as labels — single-object exports use the object_name, '*' exports produce a Compound labelled 'assembly' with each child labelled by its show() name. Downstream CAD tools (FreeCAD, Fusion) will see the structured assembly with named bodies. material: engineering grade/family ('6061', '304', 'brass', '尼龙', '45#钢') or '#rrggbb' hex for the glb/obj/3mf appearance — written as glTF pbrMetallicRoughness (baseColor + metallic/roughness) and, for obj, a companion .mtl with Kd/Ns plus Pr/Pm, so the part renders as the material it is. A shape tagged in code by set_material(shape, ...) keeps its own look and wins over this argument; an assembly exports one material per body; unknown names fall back to steel. STEP keeps its native colour/CAF path and STL stays geometry-only, the format having no material concept. Use dxf for engineering-drawing handoff to other CAD tools; svg for embedding in docs/wikis. The result echoes the exported shape's volume/bbox/face count (or bbox/edge count for 2D) as a final sanity check that the right, non-degenerate object was written."""
+    return _resolve_session().export_file(filename, format, object_name, material)
 
 
 @mcp.tool(annotations=_IDEMPOTENT)

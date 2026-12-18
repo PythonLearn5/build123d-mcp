@@ -133,6 +133,35 @@ def _resolve_shapes(session, objects: str):
     raise ValueError("No shape in session. Execute code to create geometry first.")
 
 
+def _render_items(shapes):
+    """Expand ``_resolve_shapes`` output into per-body ``(key, shape, color)`` to render.
+
+    Colour resolution mirrors the glb/obj/3mf encoders, so the off-screen preview says the
+    same thing as the exported file: an explicit ``objects="name:color"`` token wins, then
+    the look ``set_material`` stashed on the shape (``_material_bodies`` is the same
+    arbiter export uses — a ``Compound`` whose bodies carry different looks is split so each
+    part previews in its own colour). A shape with neither keeps the palette entry it had
+    before materials existed.
+    """
+    from build123d_mcp.tools.export import _material_bodies
+
+    items = []
+    for i, (name, shape, obj_color) in enumerate(shapes):
+        # obj_color (the "name:color" token) outranks the material, which in turn outranks
+        # the palette; the palette index stays keyed to the caller's list so an untagged
+        # render keeps the colours it had before materials were honoured.
+        palette = _PALETTE[i % len(_PALETTE)]
+        bodies = _material_bodies(shape, "")
+        colours = [look["color_hex"] if look else None for _body, look in bodies]
+        if len(bodies) > 1 and len(set(colours)) > 1:
+            for k, ((body, _look), colour) in enumerate(zip(bodies, colours)):
+                items.append((f"{name}#{k}", body, obj_color or colour or palette))
+        else:
+            shared = next((c for c in colours if c), None)
+            items.append((name, shape, obj_color or shared or palette))
+    return items
+
+
 def _color_to_rgb(name: str) -> tuple[float, float, float]:
     from matplotlib.colors import to_rgb
 
@@ -548,10 +577,11 @@ def _do_render_png(
 ) -> tuple[bytes, list[str]]:
     # Tessellate shapes out-of-process (bounded) so an un-interruptible BRepMesh
     # on a complex part can't blow the op-timeout and SIGKILL the session.
-    meshes, failed = _tessellate_shapes_bounded(shapes, tess, tess_budget_s)
+    items = _render_items(shapes)
+    meshes, failed = _tessellate_shapes_bounded(items, tess, tess_budget_s)
     shape_data = [
         (name, meshes[name][0], meshes[name][1], obj_color)
-        for name, shape, obj_color in shapes
+        for name, _shape, obj_color in items
         if name in meshes
     ]
 

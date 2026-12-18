@@ -33,6 +33,7 @@ _INJECTED = frozenset(
         "annotate",
         "register_centerline",
         "set_page",
+        "set_material",
         "save_json",
         # Analysis primitives (#366): the same computations as the measure/clearance/
         # cross_sections/find_holes tools, callable in code so results compose without
@@ -1101,6 +1102,44 @@ class Session:
             return report
 
         self.namespace["dfm_check"] = dfm_check
+
+        def set_material(shape: Any, material: str, finish: str = "") -> Any:
+            """Attach a visual material to a shape → the shape itself (chainable).
+
+            ``material`` is an engineering grade / family key (``"6061"``, ``"304"``,
+            ``"brass"``, ``"尼龙"``, ``"45#钢"``) or a ``"#rrggbb"`` hex colour; ``finish``
+            is an optional surface treatment (``"阳极氧化"``, ``"镀铬"``, ``"喷塑"``) that
+            overrides the colour/sheen. The resolved look (sRGB colour + metallic/roughness)
+            rides on the shape, so ``export(format="glb"|"obj")`` and the live viewer render
+            the part as that material instead of flat grey; ``export(format="3mf")`` carries
+            the colour (a ``<basematerials>`` group) but not metallic/roughness. The native
+            ``shape.color`` is set too, so ``export(format="step")`` carries the colour through
+            the CAF ``COLOUR_RGB`` path and CAD tools open the part tinted. Unknown names fall
+            back to steel rather than failing. Mass/DFM properties are NOT changed — use
+            ``dfm_check(process="cnc", material=...)`` / ``measure`` for those."""
+            from build123d_mcp.materials import get_look
+
+            look = get_look(material, finish)
+            shape._mcp_look = look
+            # Mirror the look onto build123d's native colour so the STEP/CAF writer
+            # (and any other colour-aware consumer) sees it too. rgb is 0-255 sRGB;
+            # Color wants 0-1 floats. Guarded: a shape whose colour setter throws must
+            # not lose its _mcp_look or break the chainable contract.
+            try:
+                from build123d import Color
+
+                r, g, b = look["rgb"]
+                alpha = float(look.get("alpha", 1.0))
+                shape.color = Color(r / 255.0, g / 255.0, b / 255.0, alpha)
+            except Exception:  # noqa: BLE001 - colour is best-effort; _mcp_look already set
+                pass
+            print(
+                f"set_material: {look['name']} -> {look['color_hex']} "
+                f"(metallic={look['metallic']}, roughness={look['roughness']})"
+            )
+            return shape
+
+        self.namespace["set_material"] = set_material
 
     def _shape_summary(self, shape) -> dict | None:
         """Pull volume/bbox/topology from a shape; None if anything errors."""

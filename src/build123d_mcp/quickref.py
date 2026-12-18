@@ -669,6 +669,10 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
             ("annotate", "annotate(...)"),
             ("register_centerline", "register_centerline(...)"),
             ("set_page", "set_page(...)"),
+            (
+                "set_material",
+                'set_material(shape, "6061", finish="阳极氧化") -> shape   # colour+PBR look for glb/obj/3mf/viewer/render_view',
+            ),
             ("save_json", "save_json(stem, data)"),
         ],
     ),

@@ -1,5 +1,6 @@
 import json
 import os
+import struct
 import sys
 import time
 
@@ -1390,6 +1391,194 @@ def test_export_obj(session, tmp_path, monkeypatch):
         assert all(1 <= i <= n_verts for i in idx)
 
 
+def test_export_step_carries_set_material_colour(session, tmp_path, monkeypatch):
+    """set_material mirrors the look onto build123d's native shape.color, so a STEP
+    export carries it through the CAF writer as COLOUR_RGB — the part opens tinted in
+    CAD tools, not just in the PBR mesh formats."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = set_material(Box(10, 10, 10), 'brass')")
+    assert session.current_shape.color is not None
+    export_file(session, "brass", "step")
+    text = (tmp_path / "brass.step").read_text(encoding="utf-8", errors="ignore")
+    assert "COLOUR_RGB" in text
+
+
+def test_export_step_without_material_has_no_colour(session, tmp_path, monkeypatch):
+    """Regression: an untagged STEP export is unchanged — no colour entity is written
+    (shape.color stays None, so the CAF path emits nothing)."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Box(10, 10, 10)")
+    export_file(session, "plain", "step")
+    text = (tmp_path / "plain.step").read_text(encoding="utf-8", errors="ignore")
+    assert "COLOUR_RGB" not in text
+
+
+def test_export_glb_carries_set_material(session, tmp_path, monkeypatch):
+    """A shape tagged with set_material exports a glb whose glTF material reflects
+    the resolved PBR look, instead of the flat POSITION-only form."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = set_material(Box(10, 10, 10), 'brass')")
+    export_file(session, "gear", "glb")
+    blob = (tmp_path / "gear.glb").read_bytes()
+    json_len, _ = struct.unpack_from("<II", blob, 12)
+    gltf = json.loads(blob[20 : 20 + json_len])
+    assert "materials" in gltf
+    prim = gltf["meshes"][0]["primitives"][0]
+    assert prim["material"] == 0
+    mat = gltf["materials"][0]["pbrMetallicRoughness"]
+    # brass is metallic (>=0.5) and non-grey
+    assert mat["metallicFactor"] >= 0.5
+    assert gltf["materials"][0]["name"] == "brass"
+
+
+def test_export_obj_writes_mtl_sidecar(session, tmp_path, monkeypatch):
+    """An OBJ of a set_material shape emits a sibling .mtl with the colour and is
+    referenced from the OBJ; the exported list includes both files."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "show(set_material(Box(10, 10, 10), '#ff0000'), 'red')")
+    result = export_file(session, "red", "obj", object_name="red")
+    obj_text = (tmp_path / "red.obj").read_text()
+    assert "mtllib red.mtl" in obj_text
+    assert "usemtl " in obj_text
+    mtl = (tmp_path / "red.mtl").read_text()
+    assert "newmtl " in mtl
+    # '#ff0000' -> Kd red channel 1.0, green/blue 0.0 (display-referred, no linear conv)
+    kd = next(ln for ln in mtl.splitlines() if ln.startswith("Kd ")).split()
+    assert kd[1] == "1.0000" and kd[2] == "0.0000" and kd[3] == "0.0000"
+    assert "red.mtl" in result or "red.mtl" in result.replace("\\", "/")
+
+
+def test_export_obj_without_material_has_no_sidecar(session, tmp_path, monkeypatch):
+    """Regression: an untagged OBJ export is byte-unchanged and writes no .mtl."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "show(Box(10, 10, 10), 'plain')")
+    export_file(session, "plain", "obj", object_name="plain")
+    assert not (tmp_path / "plain.mtl").exists()
+    lines = (tmp_path / "plain.obj").read_text().splitlines()
+    assert not [ln for ln in lines if ln.startswith(("mtllib", "usemtl"))]
+
+
+def _model_text(tmp_path, name: str) -> str:
+    """The uncompressed 3D/3dmodel.model part of a written 3mf."""
+    import zipfile
+
+    with zipfile.ZipFile(tmp_path / f"{name}.3mf") as zf:
+        return zf.read("3D/3dmodel.model").decode("utf-8")
+
+
+def test_export_3mf_carries_set_material(session, tmp_path, monkeypatch):
+    """A tagged shape exports a 3mf whose <basematerials> group carries the look's
+    colour and is referenced from the object — the 3MF analogue of the STEP colour."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = set_material(Box(10, 10, 10), 'brass')")
+    export_file(session, "brass", "3mf")
+    model = _model_text(tmp_path, "brass")
+    assert "<basematerials" in model
+    # brass is (201, 162, 75); 3MF stores display-referred sRGB, so no linear conversion.
+    assert 'displaycolor="#C9A24BFF"' in model
+    # The reference is pid + pindex; a "material" attribute is accepted by readers as
+    # unknown XML and the colour is simply lost, which no structural check would notice.
+    assert 'pid="1000" pindex="0"' in model
+    assert 'material="' not in model
+
+
+def test_export_3mf_without_material_has_no_basematerials(session, tmp_path, monkeypatch):
+    """Regression: an untagged 3mf keeps the pre-material stream exactly -- one object,
+    no material group, no property references."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Box(10, 10, 10)")
+    export_file(session, "plain", "3mf")
+    model = _model_text(tmp_path, "plain")
+    assert "basematerials" not in model
+    assert "pid=" not in model and "pindex=" not in model
+    assert model.count("<object ") == 1
+
+
+def test_export_3mf_material_argument(session, tmp_path, monkeypatch):
+    """The export-level material argument colours an untagged shape's 3mf too."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Box(10, 10, 10)")
+    export_file(session, "alu", "3mf", material="aluminum")
+    model = _model_text(tmp_path, "alu")
+    # aluminum is (210, 212, 215).
+    assert 'displaycolor="#D2D4D7FF"' in model
+
+
+def test_export_3mf_assembly_keeps_per_body_materials(session, tmp_path, monkeypatch):
+    """A '*' assembly writes one object per body, each bound to its own colour, while
+    two parts sharing a look dedup onto one <base>."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(
+        session,
+        "show(set_material(Box(10, 10, 10), 'brass'), 'b')\n"
+        "s = Box(8, 8, 8); s.locate(Location(Vector(20, 0, 0)))\n"
+        "show(set_material(s, 'steel'), 's')\n"
+        "d = Box(6, 6, 6); d.locate(Location(Vector(40, 0, 0)))\n"
+        "show(set_material(d, 'steel'), 'd')",
+    )
+    export_file(session, "asm", "3mf", object_name="*")
+    model = _model_text(tmp_path, "asm")
+    assert model.count("<object ") == 3
+    assert model.count("<base ") == 2  # brass + steel, the two steels dedup
+    assert 'displaycolor="#C9A24BFF"' in model and 'displaycolor="#B4B4B4FF"' in model
+    assert 'pindex="0"' in model and 'pindex="1"' in model
+
+
+def test_export_3mf_with_material_round_trip(session, tmp_path, monkeypatch):
+    """The colour has to survive a real reader, not just well-formed XML: lib3mf resolves
+    ``pid``/``pindex`` onto ``shape.color`` and restores the mesh, so a wrong attribute
+    name or an id that collides with an object id reads back as an uncoloured file."""
+    monkeypatch.chdir(tmp_path)
+    from build123d import Mesher
+
+    from build123d_mcp.tools.import_step import import_cad_file
+
+    execute_code(session, "result = set_material(Sphere(10), 'brass')")
+    export_file(session, "mat", "3mf")
+    path = str(tmp_path / "mat.3mf")
+
+    data = json.loads(import_cad_file(session, path, "mat_3mf"))
+    assert data["solids"] == 1
+    assert abs(data["volume"] - 4188.79) / 4188.79 < 0.05
+
+    shapes = Mesher().read(path)
+    assert len(shapes) == 1
+    rgba = shapes[0].color.wrapped
+    # Read back the same #RRGGBBAA literal that was written; OCCT stores colours in its
+    # own working space, so the hex form is the only stable comparison.
+    assert rgba.ColorToHex_s(rgba).ToCString() == "#C9A24BFF"
+    assert rgba.Alpha() == 1.0
+
+
+def test_export_material_argument_glb(session, tmp_path, monkeypatch):
+    """The export-level material argument applies a look to an untagged shape."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(session, "result = Box(10, 10, 10)")
+    export_file(session, "alu", "glb", material="aluminum")
+    blob = (tmp_path / "alu.glb").read_bytes()
+    json_len, _ = struct.unpack_from("<II", blob, 12)
+    gltf = json.loads(blob[20 : 20 + json_len])
+    assert gltf["materials"][0]["name"].lower().startswith("alumin")
+
+
+def test_export_assembly_keeps_per_body_materials(session, tmp_path, monkeypatch):
+    """A '*' assembly of differently-tagged parts exports one material per body."""
+    monkeypatch.chdir(tmp_path)
+    execute_code(
+        session,
+        "show(set_material(Box(10, 10, 10), 'brass'), 'b')\n"
+        "s = Box(8, 8, 8); s.locate(Location(Vector(20, 0, 0)))\n"
+        "show(set_material(s, 'steel'), 's')",
+    )
+    export_file(session, "asm", "glb", object_name="*")
+    blob = (tmp_path / "asm.glb").read_bytes()
+    json_len, _ = struct.unpack_from("<II", blob, 12)
+    gltf = json.loads(blob[20 : 20 + json_len])
+    names = {m["name"] for m in gltf["materials"]}
+    assert len(names) >= 2
+    assert len(gltf["meshes"]) >= 2
+
+
 def test_export_rejects_glb_obj_for_2d_shape(session, tmp_path, monkeypatch):
     """glb/obj are 3D-only, so a 2D Sketch must be rejected with the drawing hint,
     and an unknown format still lists every supported one."""
@@ -1519,7 +1708,7 @@ def test_export_refuses_a_temp_file_swapped_for_a_symlink(session, tmp_path, mon
     victim.write_bytes(b"ORIGINAL")
     victim.chmod(0o600)
 
-    def swap_for_symlink_then_write(shape, path):
+    def swap_for_symlink_then_write(shape, path, material=""):
         os.remove(path)
         os.symlink(victim, path)
         with open(path, "wb") as fh:

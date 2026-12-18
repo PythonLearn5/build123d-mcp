@@ -30,6 +30,11 @@ _3D_FORMATS = ("step", "stl", "3mf", "glb", "obj")
 # negligible, small enough that peak memory stays flat regardless of mesh size.
 _MESH_XML_FLUSH_EVERY = 4096
 
+# The ``id`` the material-bearing 3MF gives its ``<basematerials>`` group, referenced
+# by every object through ``pid``. Kept high so it never collides with the sequential
+# object ids (1, 2, 3, ...) written alongside it in the same ``<resources>``.
+_MF_MATERIALS_PID = 1000
+
 # Prefix for the atomic-write temp file. Deliberately not dot-hidden, so a temp
 # file stranded by a killed export is visible rather than accumulating unseen,
 # and distinctive enough that the stale-temp sweep is unlikely to match anything
@@ -121,6 +126,90 @@ def _stream_model_part(fh, verts, tris, core_ns: str) -> None:
             flush()
     buf.append("</triangles></mesh></object></resources>")
     buf.append('<build><item objectid="1" /></build></model>')
+    flush()
+
+
+def _mf_display_color(look: dict) -> str:
+    """A 3MF ``displaycolor`` (``#RRGGBBAA``) from a resolved look's 0-255 sRGB + alpha.
+
+    Unlike glTF, 3MF stores the colour as a plain sRGB hex literal, so no linear
+    conversion happens here — it is display-referred exactly like the OBJ ``Kd``."""
+    r, g, b = look["rgb"]
+    alpha = look.get("alpha")
+    aa = 255 if alpha is None else max(0, min(255, int(round(float(alpha) * 255))))
+    return f"#{r:02X}{g:02X}{b:02X}{aa:02X}"
+
+
+def _stream_model_part_material(fh, bodies, core_ns: str) -> None:
+    """Serialise a material-bearing 3MF model part into the open zip entry `fh`.
+
+    The core 3MF spec carries colour through a ``<basematerials>`` group in
+    ``<resources>`` that every object references with ``pid`` (the group's resource id) +
+    ``pindex`` (its 0-based index into the group). Both names matter: a ``material``
+    attribute is silently ignored by lib3mf, so the file still reads but every colour is
+    lost. ``<basematerials>`` only has colour — no metallic/roughness — so this is
+    STEP-like colour, not glb's PBR; it is still what slicers and the 3MF Windows viewer
+    show, and it survives a round-trip through ``Mesher`` (which restores ``shape.color``).
+
+    One ``<object>`` is written per body so a ``"*"`` assembly keeps each part's colour;
+    bodies sharing a colour dedup onto one ``<base>``. Every look-bearing export flows
+    through here, so the no-material byte-identical path stays in ``_stream_model_part``.
+    Attributes carry free-form material names, so the one non-numeric value is quoted and
+    XML-escaped; the mesh numbers need no escaping, as in ``_stream_model_part``."""
+    from datetime import datetime, timezone
+    from xml.sax.saxutils import quoteattr
+
+    buf: list[str] = []
+
+    def flush() -> None:
+        fh.write("".join(buf).encode("utf-8"))
+        buf.clear()
+
+    # Assign each body a base-material index first, deduped by display colour, so the
+    # <basematerials> group can be written before the objects that reference it.
+    order: list[tuple[str, str]] = []
+    index: dict[str, int] = {}
+    per_body: list[int | None] = []
+    for _body, look in bodies:
+        if look is None:
+            per_body.append(None)
+            continue
+        dc = _mf_display_color(look)
+        if dc not in index:
+            index[dc] = len(order)
+            order.append((dc, str(look.get("name", "material"))))
+        per_body.append(index[dc])
+
+    buf.append("<?xml version='1.0' encoding='utf-8'?>\n")
+    buf.append(f'<model xml:lang="en-US" xmlns="{core_ns}" unit="millimeter">')
+    buf.append('<metadata name="Application">build123d-mcp</metadata>')
+    buf.append(f'<metadata name="CreationDate">{datetime.now(timezone.utc).isoformat()}</metadata>')
+    buf.append("<resources>")
+    if order:
+        buf.append(f'<basematerials id="{_MF_MATERIALS_PID}">')
+        for dc, name in order:
+            buf.append(f'<base name={quoteattr(name)} displaycolor="{dc}" />')
+        buf.append("</basematerials>")
+    for i, (body, _look) in enumerate(bodies):
+        mi = per_body[i]
+        mref = f' pid="{_MF_MATERIALS_PID}" pindex="{mi}"' if mi is not None else ""
+        verts, tris = body.tessellate(0.001, 0.1)
+        buf.append(f'<object id="{i + 1}" type="model"{mref}><mesh><vertices>')
+        for v in verts:
+            buf.append(f'<vertex x="{v.X}" y="{v.Y}" z="{v.Z}" />')
+            if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                flush()
+        buf.append("</vertices><triangles>")
+        for t in tris:
+            buf.append(f'<triangle v1="{t[0]}" v2="{t[1]}" v3="{t[2]}" />')
+            if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                flush()
+        buf.append("</triangles></mesh></object>")
+    buf.append("</resources>")
+    buf.append("<build>")
+    for i in range(len(bodies)):
+        buf.append(f'<item objectid="{i + 1}" />')
+    buf.append("</build></model>")
     flush()
 
 
@@ -281,15 +370,18 @@ def _sweep_stale_temps(out_dir: str) -> None:
             pass
 
 
-def _write_3mf(shape, abs_path: str) -> None:
-    """Write a minimal core-spec 3MF: single mesh, no color/material extensions.
+def _write_3mf(shape, abs_path: str, material: str = "") -> None:
+    """Write a core-spec 3MF: geometry always, colour when a material is known.
+
     Slicers (Bambu Studio, PrusaSlicer, Orca) accept this fine. stdlib-only
     (zipfile + ElementTree) — same tessellate() call as _stl_write, so vertex
-    positions match the STL export exactly."""
+    positions match the STL export exactly. With no material the file is byte-identical
+    to the pre-material writer (one object, no ``<basematerials>``); when ``set_material``
+    tagged the shape or the ``material`` argument names one, colours ride in a
+    ``<basematerials>`` group that each object references — the 3MF analogue of the STEP
+    colour, colour-only (the format has no metallic/roughness)."""
     import xml.etree.ElementTree as ET
     from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
-
-    verts, tris = shape.tessellate(0.001, 0.1)
 
     core_ns = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
     ct_ns = "http://schemas.openxmlformats.org/package/2006/content-types"
@@ -325,57 +417,193 @@ def _write_3mf(shape, abs_path: str) -> None:
     model_info = ZipInfo("3D/3dmodel.model", date_time=time.localtime(time.time())[:6])
     model_info.compress_type = ZIP_DEFLATED
 
+    bodies = _material_bodies(shape, material)
     with ZipFile(abs_path, "w", ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", content_types_xml)
         zf.writestr("_rels/.rels", rels_xml)
         with zf.open(model_info, "w") as fh:
-            _stream_model_part(fh, verts, tris, core_ns)
+            if len(bodies) == 1 and bodies[0][1] is None:
+                # No material: keep the exact pre-material single-object stream.
+                verts, tris = shape.tessellate(0.001, 0.1)
+                _stream_model_part(fh, verts, tris, core_ns)
+            else:
+                _stream_model_part_material(fh, bodies, core_ns)
 
 
-def _glb_write(shape, abs_path: str) -> None:
-    """Write a triangle mesh as binary glTF (glb).
+def _material_bodies(shape, material: str = "") -> list[tuple[object, dict | None]]:
+    """One ``(shape, look)`` entry per body that should carry its own material.
+
+    ``look`` is either what ``set_material`` stashed on the shape (``_mcp_look``) or the
+    export-level ``material`` argument; the shape's own look wins, so a ``"*"`` assembly
+    built from differently-coloured parts keeps every colour instead of flattening to one.
+    A ``Compound`` whose children carry looks is split per child (the multi-material export
+    path); anything else stays one body, which is exactly the pre-material behaviour.
+    """
+    from build123d import Compound
+
+    from build123d_mcp.materials import get_look, look_from_shape
+
+    fallback = get_look(material) if material else None
+    children = list(shape.children) if isinstance(shape, Compound) else []
+    if len(children) > 1:
+        looks = [look_from_shape(child) for child in children]
+        if any(looks):
+            return [
+                (child, look if look is not None else fallback)
+                for child, look in zip(children, looks)
+            ]
+    return [(shape, look_from_shape(shape) or fallback)]
+
+
+def _glb_write(shape, abs_path: str, material: str = "") -> None:
+    """Write a triangle mesh as binary glTF (glb), with a PBR material when one is known.
 
     Reuses the viewer's zero-dependency glTF 2.0 encoder
     (``build123d_mcp.viewer.encode_glb``) over the same ``tessellate()`` mesh the
     STL/3MF writers use, so the export adds a standard mesh-interchange format
     (read by three.js' ``GLTFLoader``, Blender, pyvista, trimesh) with no new
-    third-party dependency. The mesh carries POSITION only; glTF clients compute
+    third-party dependency. A material — from ``set_material`` on the shape or the
+    ``material`` argument — lands as the mesh's ``pbrMetallicRoughness`` entry so the part
+    renders in its engineering colour/sheen; a ``"*"`` assembly gets one node and material
+    per body. Without any material the mesh carries POSITION only and glTF clients compute
     flat normals, as the spec prescribes when NORMAL is absent."""
-    from build123d_mcp.viewer import encode_glb
+    from build123d_mcp.viewer import encode_glb, encode_glb_parts
 
-    verts, tris = shape.tessellate(0.001, 0.1)
-    data = encode_glb(((v.X, v.Y, v.Z) for v in verts), tris)
+    bodies = _material_bodies(shape, material)
+    if len(bodies) > 1:
+        parts = []
+        for body, look in bodies:
+            verts, tris = body.tessellate(0.001, 0.1)
+            parts.append(
+                {
+                    "verts": ((v.X, v.Y, v.Z) for v in verts),
+                    "tris": tris,
+                    "material": look,
+                }
+            )
+        data = encode_glb_parts(parts)
+    else:
+        verts, tris = shape.tessellate(0.001, 0.1)
+        data = encode_glb(((v.X, v.Y, v.Z) for v in verts), tris, bodies[0][1])
     with open(abs_path, "wb") as f:
         f.write(data)
 
 
-def _obj_write(shape, abs_path: str) -> None:
-    """Write a triangle mesh as Wavefront OBJ.
+def _mtl_sibling(obj_path: str) -> str:
+    """The ``.mtl`` path that belongs beside an ``.obj`` export."""
+    return os.path.splitext(obj_path)[0] + ".mtl"
+
+
+def _mtl_slug(text: str) -> str:
+    """A ``.mtl`` material name: a single token, ASCII-safe (an OBJ name cannot contain
+    spaces, and Chinese grade spellings survive as the file's colour, not its name)."""
+    kept = "".join(
+        ch if ch.isascii() and (ch.isalnum() or ch in "_-") else "_" for ch in text or ""
+    )
+    return kept.strip("_") or "material"
+
+
+def _unique_mtl_name(base: str, taken) -> str:
+    name = base
+    index = 1
+    while name in taken:
+        index += 1
+        name = f"{base}{index}"
+    return name
+
+
+def _mtl_text(materials: list[tuple[str, dict]]) -> str:
+    """Wavefront MTL for resolved looks: display-referred diffuse + PBR extensions.
+
+    ``Kd`` carries the raw sRGB colour — unlike glTF, MTL has no colour-space tag and
+    every OBJ viewer reads ``Kd`` as display-referred, so no linear conversion happens
+    here. ``Ns`` is the classic specular exponent derived from roughness for legacy
+    viewers, while ``Pr``/``Pm`` are the Blender/3ds Max roughness/metallic extensions so
+    metal reads as metal where understood; a viewer that ignores them still shows the
+    right colour."""
+    lines: list[str] = ["# build123d-mcp\n"]
+    for name, look in materials:
+        r, g, b = look["rgb"]
+        roughness = float(look.get("roughness", 0.5))
+        metallic = float(look.get("metallic", 0.0))
+        alpha = float(look.get("alpha", 1.0))
+        kd = f"{r / 255.0:.4f} {g / 255.0:.4f} {b / 255.0:.4f}"
+        lines.append(f"newmtl {name}\n")
+        lines.append(f"Kd {kd}\n")
+        lines.append(f"Ns {(1.0 - roughness) ** 2 * 1000.0:.1f}\n")
+        lines.append(f"Pr {roughness:.4f}\n")
+        lines.append(f"Pm {metallic:.4f}\n")
+        if alpha < 1.0:
+            lines.append(f"d {alpha:.4f}\n")
+        lines.append("illum 2\n")
+    return "".join(lines)
+
+
+def _obj_write(shape, abs_path: str, material: str = "", mtl_name: str = "") -> str:
+    """Write a triangle mesh as Wavefront OBJ; return companion ``.mtl`` text or "".
 
     Same ``tessellate()`` call as the STL/3MF/glb writers, so vertex positions
     match those exports exactly. OBJ face indices are 1-based and the vertices are
     emitted in ``tessellate()`` order, so no re-indexing is needed. Normals are
     omitted — OBJ makes them optional and viewers derive flat normals from the
-    faces. stdlib only, like the 3MF/glb writers."""
-    verts, tris = shape.tessellate(0.001, 0.1)
-    # An OBJ object name is a single token; collapse whitespace so a label with a
-    # newline cannot break the `o` line.
-    label = " ".join((getattr(shape, "label", "") or "build123d_mcp").split())
+    faces. stdlib only, like the 3MF/glb writers.
 
-    buf: list[str] = [f"o {label}\n"]
+    When a material is known and ``mtl_name`` is given, the OBJ references it with
+    ``mtllib``/``usemtl`` and the returned ``.mtl`` text is written beside the OBJ by
+    ``_write_one``; a multi-body assembly gets one ``o``/``usemtl`` section per body, with
+    face indices offset by the vertices already written. With no material the file is
+    byte-identical to the pre-material writer, so existing exports don't shift.
+    """
+    bodies = _material_bodies(shape, material)
+
+    def label_of(body) -> str:
+        # An OBJ object name is a single token; collapse whitespace so a label with a
+        # newline cannot break the `o` line.
+        return " ".join((getattr(body, "label", "") or "build123d_mcp").split())
+
+    used: dict[tuple, str] = {}
+    materials: list[tuple[str, dict]] = []
+
+    def usemtl_for(body_label: str, look) -> str | None:
+        if look is None or not mtl_name:
+            return None
+        key = (look.get("color_hex"), look.get("metallic"), look.get("roughness"))
+        name = used.get(key)
+        if name is None:
+            name = _unique_mtl_name(_mtl_slug(str(look.get("name") or body_label)), used.values())
+            used[key] = name
+            materials.append((name, look))
+        return name
+
+    names = [usemtl_for(label_of(body), look) for body, look in bodies]
+
+    buf: list[str] = []
+    written = 0  # vertices already emitted; OBJ v/f indices are file-global
+    mtllib_done = False
     with open(abs_path, "w", encoding="utf-8") as f:
-        for v in verts:
-            buf.append(f"v {v.X} {v.Y} {v.Z}\n")
-            if len(buf) >= _MESH_XML_FLUSH_EVERY:
-                f.write("".join(buf))
-                buf.clear()
-        for t in tris:
-            buf.append(f"f {t[0] + 1} {t[1] + 1} {t[2] + 1}\n")
-            if len(buf) >= _MESH_XML_FLUSH_EVERY:
-                f.write("".join(buf))
-                buf.clear()
+        for (body, _look), name in zip(bodies, names):
+            buf.append(f"o {label_of(body)}\n")
+            if name is not None and not mtllib_done:
+                # Once per file, before the first usemtl that needs it.
+                buf.append(f"mtllib {mtl_name}\n")
+                mtllib_done = True
+            if name is not None:
+                buf.append(f"usemtl {name}\n")
+            verts, tris = body.tessellate(0.001, 0.1)
+            for v in verts:
+                buf.append(f"v {v.X} {v.Y} {v.Z}\n")
+                if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                    f.write("".join(buf))
+                    buf.clear()
+            for t in tris:
+                buf.append(f"f {written + t[0] + 1} {written + t[1] + 1} {written + t[2] + 1}\n")
+                if len(buf) >= _MESH_XML_FLUSH_EVERY:
+                    f.write("".join(buf))
+                    buf.clear()
+            written += len(verts)
         if buf:
             f.write("".join(buf))
+    return _mtl_text(materials) if materials else ""
 
 
 def _is_2d(shape) -> bool:
@@ -531,28 +759,41 @@ def _write_step(shape, abs_path: str) -> None:
     )
 
 
-def _write_one(shape, abs_path: str, fmt: str) -> None:
+def _write_one(shape, abs_path: str, fmt: str, material: str = "") -> str:
+    """Write one format to ``abs_path``; return the sidecar path (OBJ's ``.mtl``) or ""."""
     if fmt not in _VALID_FORMATS:
         raise ValueError(f"Unknown format '{fmt}'")
     # Every format goes through the temp-and-rename, so an interrupted export
     # can't destroy the file it was replacing. The writers below are handed the
     # temp path and never see the real one — including the STEP retries, which
     # read back what they just wrote.
+    mtl_path = _mtl_sibling(abs_path)
+    mtl_text = ""
     with _atomic_output(abs_path) as tmp_path:
         if fmt == "step":
             _write_step(shape, tmp_path)
         elif fmt == "stl":
             _stl_write(shape, tmp_path)
         elif fmt == "3mf":
-            _write_3mf(shape, tmp_path)
+            _write_3mf(shape, tmp_path, material)
         elif fmt == "glb":
-            _glb_write(shape, tmp_path)
+            _glb_write(shape, tmp_path, material)
         elif fmt == "obj":
-            _obj_write(shape, tmp_path)
+            mtl_text = _obj_write(shape, tmp_path, material, os.path.basename(mtl_path))
         elif fmt == "dxf":
             _write_dxf(shape, tmp_path)
         elif fmt == "svg":
             _write_svg(shape, tmp_path)
+    # The .mtl is a sidecar of an OBJ that already landed, so it is written after the
+    # rename: an OBJ with no material (the common case) never creates one, and a failed
+    # OBJ never leaves an orphan. An interrupted OBJ leaves at most a stale sibling, which
+    # no viewer reads without the missing OBJ.
+    if mtl_text:
+        with _atomic_output(mtl_path) as tmp_mtl:
+            with open(tmp_mtl, "w", encoding="utf-8") as f:
+                f.write(mtl_text)
+        return mtl_path
+    return ""
 
 
 def _nauo_count(step_path: str) -> int:
@@ -565,7 +806,13 @@ def _nauo_count(step_path: str) -> int:
         return 0
 
 
-def export_file(session, filename: str, format: str = "step", object_name: str = "") -> str:
+def export_file(
+    session,
+    filename: str,
+    format: str = "step",
+    object_name: str = "",
+    material: str = "",
+) -> str:
     _t0 = time.monotonic()  # op entry — used to bound the out-of-process gate
     shape = _resolve_shape(session, object_name)
 
@@ -610,8 +857,10 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
         if not path.lower().endswith(existing_exts):
             path += ext_for_fmt
         abs_path = safe_output_path(path)
-        _write_one(shape, abs_path, fmt)
+        sidecar = _write_one(shape, abs_path, fmt, material)
         exported.append(abs_path)
+        if sidecar:
+            exported.append(sidecar)
 
     # Echo what was written so the (typically final) export step doubles as a
     # sanity check that the right, non-degenerate object landed in the file (#241).

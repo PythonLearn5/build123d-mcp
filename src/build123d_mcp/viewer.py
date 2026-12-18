@@ -70,19 +70,45 @@ _TARGET_ELEMENT_ARRAY_BUFFER = 34963
 _MODE_TRIANGLES = 4
 
 
-def encode_glb(verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]) -> bytes:
-    """Encode a triangle mesh as a binary glTF (glb).
+def _gltf_material(material: dict) -> dict:
+    """Build a glTF ``pbrMetallicRoughness`` material entry from a resolved look dict.
 
-    ``verts`` is an iterable of ``(x, y, z)`` world-space points (mm); ``tris``
-    is an iterable of ``(i, j, k)`` vertex-index triples, exactly the shape of
-    ``build123d``'s ``Shape.tessellate`` output as marshalled by the render
-    tessellation path. The result is a standard glb readable by three.js'
-    ``GLTFLoader``, trimesh, pyvista, etc.
+    ``material`` carries ``rgb`` (0-255 sRGB), ``metallic``, ``roughness`` and an
+    optional ``alpha`` (0-1). The base colour is converted to linear space (glTF stores
+    linear) and a sub-1 alpha switches ``alphaMode`` to ``BLEND`` so translucent parts
+    render as such instead of fully opaque.
     """
+    from build123d_mcp.materials import DEFAULT_LOOK, srgb_to_linear
+
+    r, g, b = material.get("rgb", DEFAULT_LOOK["rgb"])
+    alpha = float(material.get("alpha", 1.0))
+    base = [
+        round(srgb_to_linear(max(0.0, min(1.0, r / 255.0))), 5),
+        round(srgb_to_linear(max(0.0, min(1.0, g / 255.0))), 5),
+        round(srgb_to_linear(max(0.0, min(1.0, b / 255.0))), 5),
+        round(alpha, 5),
+    ]
+    entry: dict = {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": base,
+            "metallicFactor": round(float(material.get("metallic", 0.0)), 5),
+            "roughnessFactor": round(float(material.get("roughness", 0.5)), 5),
+        },
+        "doubleSided": True,
+    }
+    name = material.get("name")
+    if name:
+        entry["name"] = str(name)
+    if alpha < 1.0:
+        entry["alphaMode"] = "BLEND"
+    return entry
+
+
+def _pack_positions(verts: Iterable[Sequence[float]]):
+    """Flatten ``(x, y, z)`` verts into a float array plus the POSITION min/max."""
     positions = array.array("f")
     min_x = min_y = min_z = float("inf")
     max_x = max_y = max_z = float("-inf")
-    n_verts = 0
     for v in verts:
         x, y, z = float(v[0]), float(v[1]), float(v[2])
         positions.append(x)
@@ -91,17 +117,43 @@ def encode_glb(verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]) 
         min_x, max_x = min(min_x, x), max(max_x, x)
         min_y, max_y = min(min_y, y), max(max_y, y)
         min_z, max_z = min(min_z, z), max(max_z, z)
-        n_verts += 1
+    n_verts = len(positions) // 3
+    if n_verts == 0:  # degenerate guard: POSITION min/max must be finite
+        min_x = min_y = min_z = max_x = max_y = max_z = 0.0
+    return positions, [min_x, min_y, min_z], [max_x, max_y, max_z], n_verts
 
+
+def _pack_indices(tris: Iterable[Sequence[int]]) -> array.array:
     indices = array.array("I")
     for t in tris:
         indices.append(int(t[0]))
         indices.append(int(t[1]))
         indices.append(int(t[2]))
-    n_indices = len(indices)
+    return indices
 
-    if n_verts == 0:  # degenerate guard: POSITION min/max must be finite
-        min_x = min_y = min_z = max_x = max_y = max_z = 0.0
+
+def encode_glb(
+    verts: Iterable[Sequence[float]],
+    tris: Iterable[Sequence[int]],
+    material: dict | None = None,
+) -> bytes:
+    """Encode a triangle mesh as a binary glTF (glb).
+
+    ``verts`` is an iterable of ``(x, y, z)`` world-space points (mm); ``tris``
+    is an iterable of ``(i, j, k)`` vertex-index triples, exactly the shape of
+    ``build123d``'s ``Shape.tessellate`` output as marshalled by the render
+    tessellation path. The result is a standard glb readable by three.js'
+    ``GLTFLoader``, trimesh, pyvista, etc.
+
+    ``material`` (optional) is a resolved look dict (see ``build123d_mcp.materials``);
+    when given it is emitted as the mesh's single glTF material so viewers show the
+    part in its engineering colour/sheen. When ``None`` the output is byte-identical to
+    the POSITION-only form (no ``materials`` array), which is what the live viewer and
+    every existing export produced before material support.
+    """
+    positions, pmin, pmax, n_verts = _pack_positions(verts)
+    indices = _pack_indices(tris)
+    n_indices = len(indices)
 
     # glTF buffers are little-endian; array.tobytes() is native-endian.
     if sys.byteorder == "big":
@@ -113,14 +165,13 @@ def encode_glb(verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]) 
     # len(pos_bytes), which is a multiple of 4, so both accessor alignments hold.
     bin_blob = pos_bytes + idx_bytes
 
+    primitive: dict = {"attributes": {"POSITION": 0}, "indices": 1, "mode": _MODE_TRIANGLES}
     gltf = {
         "asset": {"version": "2.0", "generator": "build123d-mcp"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [
-            {"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "mode": _MODE_TRIANGLES}]}
-        ],
+        "meshes": [{"primitives": [primitive]}],
         "buffers": [{"byteLength": len(bin_blob)}],
         "bufferViews": [
             {
@@ -142,8 +193,8 @@ def encode_glb(verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]) 
                 "componentType": _COMPONENT_FLOAT,
                 "count": n_verts,
                 "type": "VEC3",
-                "min": [min_x, min_y, min_z],
-                "max": [max_x, max_y, max_z],
+                "min": pmin,
+                "max": pmax,
             },
             {
                 "bufferView": 1,
@@ -154,9 +205,136 @@ def encode_glb(verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]) 
         ],
     }
 
+    if material is not None:
+        gltf["materials"] = [_gltf_material(material)]
+        primitive["material"] = 0
+
     json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     json_bytes += b" " * ((4 - len(json_bytes) % 4) % 4)  # pad with spaces
     bin_blob += b"\x00" * ((4 - len(bin_blob) % 4) % 4)  # pad with zeros
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_blob)
+    out = bytearray()
+    out += struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_len)
+    out += struct.pack("<II", len(json_bytes), _CHUNK_JSON)
+    out += json_bytes
+    out += struct.pack("<II", len(bin_blob), _CHUNK_BIN)
+    out += bin_blob
+    return bytes(out)
+
+
+def encode_glb_parts(parts: Sequence[dict]) -> bytes:
+    """Encode several meshes as one glb, one node/primitive per part, de-duplicated materials.
+
+    Each ``parts`` entry is ``{"verts": ..., "tris": ..., "material": look | None}`` — the
+    tessellation of one sub-shape (e.g. one body of a ``"*"`` assembly). Used so a
+    multi-body export keeps each body's colour instead of flattening to one grey mesh.
+    Parts with no material share the implicit default (no material index). The buffer is
+    little-endian; every chunk length is a multiple of 4 (3 floats / 3 uints per item),
+    so concatenated POSITION/INDEX blocks stay aligned without interior padding.
+    """
+    buffers: list[bytes] = []
+    byte_len = 0
+    buffer_views: list[dict] = []
+    accessors: list[dict] = []
+    meshes: list[dict] = []
+    nodes: list[dict] = []
+    materials: list[dict] = []
+    material_index: dict[str, int] = {}
+
+    for part in parts:
+        positions, pmin, pmax, n_verts = _pack_positions(part["verts"])
+        indices = _pack_indices(part["tris"])
+        if sys.byteorder == "big":
+            positions.byteswap()
+            indices.byteswap()
+        pos_bytes = positions.tobytes()
+        idx_bytes = indices.tobytes()
+
+        pos_view = len(buffer_views)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": byte_len,
+                "byteLength": len(pos_bytes),
+                "target": _TARGET_ARRAY_BUFFER,
+            }
+        )
+        accessors.append(
+            {
+                "bufferView": pos_view,
+                "componentType": _COMPONENT_FLOAT,
+                "count": n_verts,
+                "type": "VEC3",
+                "min": pmin,
+                "max": pmax,
+            }
+        )
+        buffers.append(pos_bytes)
+        byte_len += len(pos_bytes)
+
+        idx_view = len(buffer_views)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": byte_len,
+                "byteLength": len(idx_bytes),
+                "target": _TARGET_ELEMENT_ARRAY_BUFFER,
+            }
+        )
+        accessors.append(
+            {
+                "bufferView": idx_view,
+                "componentType": _COMPONENT_UINT,
+                "count": len(indices),
+                "type": "SCALAR",
+            }
+        )
+        buffers.append(idx_bytes)
+        byte_len += len(idx_bytes)
+
+        # One accessor per bufferView here, so the POSITION accessor index == pos_view
+        # and the index accessor index == idx_view.
+        primitive: dict = {
+            "attributes": {"POSITION": pos_view},
+            "indices": idx_view,
+            "mode": _MODE_TRIANGLES,
+        }
+
+        material = part.get("material")
+        if material is not None:
+            key = json.dumps(material, sort_keys=True, separators=(",", ":"))
+            m_idx = material_index.get(key)
+            if m_idx is None:
+                m_idx = len(materials)
+                material_index[key] = m_idx
+                materials.append(_gltf_material(material))
+            primitive["material"] = m_idx
+
+        meshes.append({"primitives": [primitive]})
+        nodes.append({"mesh": len(meshes) - 1})
+
+    if not parts:
+        return encode_glb([], [])
+
+    bin_blob = b"".join(buffers)
+
+    gltf = {
+        "asset": {"version": "2.0", "generator": "build123d-mcp"},
+        "scene": 0,
+        "scenes": [{"nodes": list(range(len(nodes)))}],
+        "nodes": nodes,
+        "meshes": meshes,
+        "buffers": [{"byteLength": len(bin_blob)}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+    }
+    if materials:
+        gltf["materials"] = materials
+
+    json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    json_bytes += b" " * ((4 - len(json_bytes) % 4) % 4)
+    bin_blob += b"\x00" * ((4 - len(bin_blob) % 4) % 4)
 
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_blob)
     out = bytearray()
@@ -347,10 +525,18 @@ class ViewerPublisher:
             return len(self._clients)
 
     def upsert(
-        self, name: str, verts: Iterable[Sequence[float]], tris: Iterable[Sequence[int]]
+        self,
+        name: str,
+        verts: Iterable[Sequence[float]],
+        tris: Iterable[Sequence[int]],
+        material: dict | None = None,
     ) -> None:
-        """Encode ``name``'s mesh to glb, cache it, and broadcast an UPSERT."""
-        glb = encode_glb(verts, tris)
+        """Encode ``name``'s mesh to glb, cache it, and broadcast an UPSERT.
+
+        ``material`` is an optional resolved look (see ``build123d_mcp.materials``) so a
+        shape tagged with ``set_material`` shows in its engineering colour live, the same
+        appearance the glb export gives it."""
+        glb = encode_glb(verts, tris, material)
         with self._lock:
             self._cache[name] = glb
             frame = self._frame_locked("UPSERT", name=name, payload=glb)

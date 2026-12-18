@@ -150,6 +150,8 @@ Render one or more shapes and return a file path to the rendered image.
 
 Each named object is rendered in a distinct colour. Call this after each significant change to verify geometry visually.
 
+**3D colour priority** — the same order the mesh encoders use, so the preview agrees with the exported file: an explicit `objects="name:color"` token, then the look set by `set_material()`, then the auto palette. A `Compound` whose bodies were tagged with different materials is split per body and each part previews in its own colour (its label becomes `name#0`, `name#1`, …). Shapes with no material look exactly as they did before materials existed. The `colors=` argument is 2D-only (drawing layer colours) and is not used by 3D PNG/SVG output.
+
 ---
 
 ### `measure`
@@ -313,10 +315,11 @@ Export a shape to a file.
 - `filename` (string) — target path; extension auto-appended if missing
 - `format` (string, default `"step"`) — `"step"`, `"stl"`, `"3mf"`, `"glb"`, `"obj"`, `"dxf"`, `"svg"`, or comma-separated like `"step,stl"` or `"dxf,svg"`. 3D solids → step/stl/3mf/glb/obj; 2D Sketches/dimensioned drawings → dxf/svg. Mixing dimensions across that boundary errors with a clear pointer at the right tool.
 - `object_name` (string, default `""`) — named object from `show()`; `"*"` to export all named objects as a combined assembly; empty = `current_shape`
+- `material` (string, default `""`) — engineering grade/family (`45#钢`, `6061`, `304`, `brass`, `尼龙`) or `#rrggbb` for the glb/obj/3mf appearance; a shape tagged with `set_material(shape, ...)` keeps its own look and wins
 
 **Returns:** path(s) of exported file(s), plus a sanity line echoing the exported shape's volume/bbox/face count (bbox/edge count for 2D) — confirms the right, non-degenerate object was written
 
-STEP preserves exact geometry for downstream CAD tools. STL is for mesh-based workflows (3D printing, slicers, GitHub preview). OBJ and glb (`format="obj"` / `"glb"`) are zero-dependency triangle-mesh interchanges for 3D viewers and web/GL pipelines (three.js, Blender, pyvista) — both reuse the same tessellation as STL/3MF and carry positions only.
+STEP preserves exact geometry for downstream CAD tools. STL is for mesh-based workflows (3D printing, slicers, GitHub preview). OBJ, glb and 3MF (`format="obj"` / `"glb"` / `"3mf"`) are zero-dependency triangle-mesh interchanges — glb/obj for 3D viewers and web/GL pipelines (three.js, Blender, pyvista), 3MF for slicers — all reusing the same tessellation as STL so vertex positions match. They carry POSITION plus an appearance when a material is known: glTF `pbrMetallicRoughness` in glb, a companion `.mtl` (Kd/Ns + Pr/Pm) for obj, and a `<basematerials>` colour group (`displaycolor="#RRGGBBAA"`, colour only) in 3MF; viewers derive flat normals, STL stays geometry-only.
 
 STEP exports carry session names as labels so downstream CAD tools see structured assemblies with named bodies:
 - `export("part.step", object_name="bracket")` — body labelled `bracket`
