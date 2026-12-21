@@ -106,14 +106,16 @@ def test_specialist_tools_are_read_only_when_enabled():
     # The specialist diagnostics are off the default surface (#417) and read-only
     # when wired in by --specialist-tools.
     before = set(_annotations())
-    assert {"check_model", "inspect_interference", "dfm_check"} & before == set()
+    specialist = ("check_model", "inspect_interference", "dfm_check", "section_loops")
+    assert (set(specialist) | {"overlay_section_loops"}) & before == set()
     server.register_specialist_tools()
     try:
         a = _annotations()
-        for n in ("check_model", "inspect_interference", "dfm_check"):
+        for n in specialist:
             assert a[n].read_only_hint is True, n
+        assert a["overlay_section_loops"].read_only_hint is False
     finally:
-        for name in ("check_model", "inspect_interference", "dfm_check"):
+        for name in (*specialist, "overlay_section_loops"):
             try:
                 server.mcp.remove_tool(name)
             except Exception:  # noqa: BLE001 - tolerate a not-registered tool

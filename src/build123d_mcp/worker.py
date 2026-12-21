@@ -1004,6 +1004,10 @@ class WorkerSession:
     def cross_sections(self, object_name: str = "", axis: str = "Z", num_slices: int = 10) -> str:
         raise NotImplementedError
 
+    @_op(_tool(f"{_T}.cross_sections:section_loops"), _export_budget)
+    def section_loops(self, z, object_name="", inside=None, region=None) -> str:
+        raise NotImplementedError
+
     @_op(_tool(f"{_T}.mesh_analysis:mesh_section"), _export_budget)
     def mesh_section(
         self,

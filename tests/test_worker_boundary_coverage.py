@@ -219,6 +219,12 @@ def _cross_sections(ws, tmp_path):
     assert "error" not in r
 
 
+def _section_loops(ws, tmp_path):
+    ws.execute("show(Box(10,10,4) - Cylinder(2,6), 'window')")
+    report = json.loads(ws.section_loops(0, "window", [0, 0]))
+    assert report["loops"][0]["segments"][0]["radius"] == pytest.approx(2)
+
+
 def _mesh_section(ws, tmp_path):
     r = json.loads(ws.mesh_section("a", axis="Z", position=0.0))
     assert "error" not in r and r["loop_count"] >= 1
@@ -371,6 +377,7 @@ SESSION_STATEFUL_TOOLS = {
     "inspect_features": _inspect_features,
     "diff_step": _diff_step,
     "cross_sections": _cross_sections,
+    "section_loops": _section_loops,
     "mesh_section": _mesh_section,
     "mesh_holes": _mesh_holes,
     "inspect_part": _inspect_part,

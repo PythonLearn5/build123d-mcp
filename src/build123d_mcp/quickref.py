@@ -640,6 +640,8 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             ("clearance", "clearance(a, b) -> dict"),
             ("cross_sections", "cross_sections(shape, num_slices=...) -> list"),
+            ("section_loops", "section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY) -> dict"),
+            ("wire_from_segments", "wire_from_segments(segments, constraints=(), *, frame=Plane.XY) -> Wire; constraints: {'kind':'tangent','after':index}"),
             ("find_holes", "find_holes(shape=None) -> list   # .location (x,y,z), .diameter"),
             ("find_bosses", "find_bosses(shape=None) -> list"),
             ("find_bored_bosses", "find_bored_bosses(shape=None) -> list"),

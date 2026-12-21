@@ -23,6 +23,7 @@ PORT="${PORT:-8796}"
 MAX_SESSIONS="${MAX_SESSIONS:-4}"
 IDLE_TIMEOUT="${IDLE_TIMEOUT:-3600}"
 EXTRA_ROOTS="${EXTRA_ROOTS:-}"                            # 额外读写授权根，多个用 : 分隔，留空即不加
+SPECIALIST_TOOLS="${SPECIALIST_TOOLS:-1}"                 # 启用专家诊断工具（check_model/inspect_interference/dfm_check），置 0 关闭
 # ---------------------------------------------------------
 
 RUN_DIR="${RUN_DIR:-$APP_DIR/.run}"                       # 存放 PID 与日志
@@ -45,6 +46,7 @@ start() {
   export BUILD123D_ALLOWED_HOSTS="${HOST_IP},${HOST_IP}:*"
   export BUILD123D_MAX_SESSIONS="$MAX_SESSIONS"
   export BUILD123D_SESSION_IDLE_TIMEOUT="$IDLE_TIMEOUT"
+  export BUILD123D_SPECIALIST_TOOLS="$SPECIALIST_TOOLS"
   if [ -n "$EXTRA_ROOTS" ]; then
     export BUILD123D_ALLOWED_ROOTS="$EXTRA_ROOTS"
   fi

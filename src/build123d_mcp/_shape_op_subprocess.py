@@ -28,6 +28,10 @@ def _run(op: str, shapes: dict, params: dict) -> str:
         return _measure_report(shapes[""], params["rho"])
     if op == "cross_sections":
         return _cross_sections_report(shapes[""], params["axis"], params["num_slices"])
+    if op == "section_loops":
+        from build123d_mcp.tools.cross_sections import _loops_report
+
+        return _loops_report(shapes[""], **params)
     if op == "clearance":
         return _clearance_report(shapes["a"], shapes["b"])
     if op == "inspect_part":

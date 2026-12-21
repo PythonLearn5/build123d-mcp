@@ -22,25 +22,44 @@ def _evidence(row):
 
 def drawing_pocket(segments, termination, *, frame=Plane.XY):
     """Single ordered loop of line/three-point arc constraints, positive local Z."""
+    return _terminated_tool(_profile_face(segments), termination, frame)
+
+
+def wire_from_segments(segments, constraints=(), *, frame=Plane.XY):
+    """构造带证据的有序线弧闭环；可声明某段末端须与下一段相切。"""
+    return frame * _profile_face(segments, constraints).outer_wire()
+
+
+def _profile_face(segments, constraints=()):
     if not 2 <= len(segments) <= 128:
         raise ValueError("expected 2..128 ordered segments")
     edges = []
-    for row in segments:
-        _evidence(row)
-        points = [_xy(p) for p in row["points"]]
-        if row["kind"] == "line" and len(points) == 2:
-            edge = Edge.make_line(*points)
-        elif row["kind"] == "arc" and len(points) == 3:
-            edge = Edge.make_three_point_arc(*points)
-        else:
-            raise ValueError("line needs two points, directed arc needs start, via, end")
+    for i, row in enumerate(segments):
+        try:
+            _evidence(row)
+            points = [_xy(p) for p in row["points"]]
+            if row["kind"] == "line" and len(points) == 2:
+                edge = Edge.make_line(*points)
+            elif row["kind"] == "arc" and len(points) == 3:
+                edge = Edge.make_three_point_arc(*points)
+            else:
+                raise ValueError("line needs two points, directed arc needs start, via, end")
+        except (ValueError, RuntimeError, KeyError, TypeError) as exc:
+            raise ValueError(f"segment {i}: {exc}") from exc
         edges.append(edge)
-    if any(((e @ 1) - (n @ 0)).length > EPS for e, n in zip(edges, edges[1:] + edges[:1])):
-        raise ValueError("open or unordered contour")
+    for i, (e, n) in enumerate(zip(edges, edges[1:] + edges[:1])):
+        if ((e @ 1) - (n @ 0)).length > EPS:
+            raise ValueError(f"segment {i}: open or unordered contour")
+    for constraint in constraints:
+        i = constraint["after"]
+        if constraint["kind"] != "tangent" or type(i) is not int or not 0 <= i < len(edges):
+            raise ValueError(f"unsupported constraint: {constraint}")
+        if (edges[i].tangent_at(1) - edges[(i + 1) % len(edges)].tangent_at(0)).length > EPS:
+            raise ValueError(f"segment {i}: non-tangent join")
     face = Face(Wire(edges))
     if not face.is_valid or face.area < EPS**2:
         raise ValueError("self-intersecting or degenerate contour")
-    for row in segments:
+    for i, row in enumerate(segments):
         if "end_fillet" not in row:
             continue
         radius = row["end_fillet"]
@@ -53,12 +72,12 @@ def drawing_pocket(segments, termination, *, frame=Plane.XY):
         try:
             face = face.fillet_2d(radius, vertices)
         except (RuntimeError, ValueError) as exc:
-            raise ValueError("fillet exceeds adjacent boundaries") from exc
+            raise ValueError(f"segment {i}: fillet exceeds adjacent boundaries") from exc
         if not face.is_valid or not any(
             e.geom_type == GeomType.CIRCLE and abs(e.radius - radius) < EPS for e in face.edges()
         ):
             raise ValueError("fillet did not produce the required arc")
-    return _terminated_tool(face, termination, frame)
+    return face
 
 
 def _terminated_tool(face, termination, frame):
@@ -122,6 +141,60 @@ def _check(value, target, tol, source):
         "source": source,
         "status": "pass" if abs(delta) <= tol else "mismatch",
     }
+
+
+def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
+    """测量单实体指定截面内环；坐标为 frame 内毫米，region 为包含整环的 XY 矩形。"""
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from build123d import Vertex
+
+    if region is not None:
+        lo, hi = _xy(region[:2]), _xy(region[2:])
+        if lo.X >= hi.X or lo.Y >= hi.Y:
+            raise ValueError("region must be [xmin, ymin, xmax, ymax]")
+    witness = None if inside is None else _xy(inside) + Vector(0, 0, z)
+    local = frame.to_local_coords(shape)
+    if len(local.solids()) != 1:
+        return {"status": "unverified", "reason": "expected one solid", "loops": []}
+    loops = []
+    for face in _section(local, z):
+        for wire in face.clean().inner_wires():
+            box = wire.bounding_box()
+            if region is not None and (
+                box.min.X < lo.X - EPS or box.max.X > hi.X + EPS
+                or box.min.Y < lo.Y - EPS or box.max.Y > hi.Y + EPS
+            ):
+                continue
+            disk = Face(wire)
+            if witness is not None and (
+                not disk.is_inside(witness) or wire.distance_to(witness) <= EPS
+            ):
+                continue
+            rows = []
+            walk = BRepTools_WireExplorer(wire.wrapped)
+            while walk.More():
+                e = Edge(walk.Current())
+                reverse = (Vertex(walk.CurrentVertex()).center() - e @ 0).length > EPS
+                a, m, b = [e @ (1 - t if reverse else t) for t in (0, 0.5, 1)]
+                row = {"points": [tuple(p)[:2] for p in (a, m, b)]}
+                if e.geom_type == GeomType.LINE:
+                    row.update(kind="line", direction=tuple((b - a).normalized())[:2])
+                elif e.geom_type == GeomType.CIRCLE:
+                    c = e.arc_center
+                    tangent = e.tangent_at(0.5) * (-1 if reverse else 1)
+                    sweep = math.copysign(math.degrees(e.length / e.radius), (m-c).cross(tangent).Z)
+                    row.update(kind="arc", center=tuple(c)[:2], radius=e.radius, sweep_deg=sweep)
+                else:
+                    row.update(kind=e.geom_type.name, reason="unsupported curve")
+                rows.append(row)
+                walk.Next()
+            loops.append({"segments": rows, "area": disk.area, "center": tuple(disk.center())[:2]})
+    report = {"status": "measured", "loops": loops, "z": z}
+    if (region is not None or witness is not None) and len(loops) != 1:
+        report.update(status="unverified", reason=f"selector matched {len(loops)} loops")
+    elif any("reason" in s for loop in loops for s in loop["segments"]):
+        report.update(status="unverified", reason="unsupported boundary")
+    return report
 
 
 def inspect_window(shape, z, inside, checks, *, frame=Plane.XY):

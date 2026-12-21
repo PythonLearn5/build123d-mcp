@@ -58,6 +58,8 @@ _INJECTED = frozenset(
         "stepped_hole_tool",
         "pocket_tool",
         "drawing_pocket",
+        "wire_from_segments",
+        "section_loops",
         "drawing_holes",
         "inspect_window",
         "inspect_regions",
@@ -874,6 +876,8 @@ class Session:
             inspect_hole_table,
             inspect_regions,
             inspect_window,
+            section_loops,
+            wire_from_segments,
         )
         from build123d_mcp.feature_evidence import measure_feature
         from build123d_mcp.sector_evidence import inspect_sector
@@ -882,6 +886,8 @@ class Session:
             measure_feature,
             drawing_pocket,
             drawing_holes,
+            wire_from_segments,
+            section_loops,
             inspect_window,
             inspect_regions,
             inspect_hole_table,

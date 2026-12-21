@@ -610,6 +610,28 @@ def register_experimental_tools() -> None:
             mcp.tool(annotations=_READ_ONLY)(fn)  # both are read-only conformance queries
 
 
+def section_loops(z: float, object_name: str = "", inside: list[float] | None = None,
+                  region: list[float] | None = None) -> str:
+    """Measure ordered inner line/arc loops in world XY at z (mm). Optional interior XY witness
+    or enclosing [xmin,ymin,xmax,ymax] must identify one loop; otherwise returns unverified."""
+    return _resolve_session().section_loops(z, object_name, inside, region)
+
+
+def overlay_section_loops(image_path: str, features: list[dict], controls: list[dict],
+                          output_path: str, check_px: float = 3,
+                          polar_origin_xy: list[float] | None = None) -> str:
+    """Overlay named section loops on one scan as a PNG. Features: {name,segments,reference_px?};
+    use segments from section_loops, optional hand-picked boundary pixels per feature.
+    Three shared {xy,pixel} controls: first two register, third checks handedness/scale.
+    Optional shared polar_origin_xy (world XY mm): compare drawing/section sampled radial
+    and angular extents for localized windows (<180 degrees). Drawing probes must cover
+    both ends and radial extremes. Null means insufficient/unsuitable evidence.
+    Returns pixel scale and worst sampled boundary error, not a tolerance verdict."""
+    from build123d_mcp.tools.profile_overlay import overlay_section_loops as overlay
+
+    return overlay(image_path, features, controls, output_path, check_px, polar_origin_xy)
+
+
 def register_specialist_tools() -> None:
     """Register the expert/process-specific diagnostics (check_model,
     inspect_interference, dfm_check) into the served tool set. Called by
@@ -617,9 +639,11 @@ def register_specialist_tools() -> None:
     is set — they stay off the default surface (#417). Idempotent: MCPServer warns
     on duplicate registration, so guard on it."""
     existing = {t.name for t in mcp._tool_manager.list_tools()}
-    for fn in (check_model, inspect_interference, dfm_check):
+    for fn in (check_model, inspect_interference, dfm_check, section_loops):
         if fn.__name__ not in existing:
-            mcp.tool(annotations=_READ_ONLY)(fn)  # all three are read-only queries
+            mcp.tool(annotations=_READ_ONLY)(fn)
+    if "overlay_section_loops" not in existing:
+        mcp.tool(annotations=_IDEMPOTENT)(overlay_section_loops)
 
 
 # Optional tool groups that a context-sensitive deployment can drop to slim the tool
