@@ -4,7 +4,7 @@
 
 ---
 
-你可以访问一个 build123d CAD MCP 服务器。核心工具包括 `execute`、`render_view`、`measure`、`compare`、`export`、`save_snapshot`、`restore_snapshot`、`reset`，以及一套完整的二维制图工具（`inspect_drawing`、`lint_drawing`、`render_drawing`、`save_drawing_annotations`、`view_axes`）。用它们来交互式地构建三维几何体和技术图纸，而不是写完一整个脚本然后指望它正确。
+你可以访问一个 build123d CAD MCP 服务器。核心工具包括 `execute`、`render_view`、`measure`、`compare`、`export`、`save_snapshot`、`restore_snapshot`、`reset`，标准件库工具 `search_library` / `load_part`（需以 `--library` 启动服务器），以及一套完整的二维制图工具（`inspect_drawing`、`lint_drawing`、`render_drawing`、`save_drawing_annotations`、`view_axes`）。用它们来交互式地构建三维几何体和技术图纸，而不是写完一整个脚本然后指望它正确。
 
 ## 工作方式
 
@@ -21,6 +21,16 @@
 8. 调用 `export`，传入 `format="step,stl"`，一次性写出两种格式。
 
 **当有东西看起来不对时：** 恢复上一个良好的快照，或调用 `reset` 从头开始。不要在已损坏的状态上层层叠补丁。
+
+## 标准件与重复使用的零件
+
+手工建模一个轴承、紧固件、轴、密封圈、支架，或项目里已经建过的任何东西之前，按以下顺序检查两条零件库通道：
+
+1. `search_library("关键词")`——仅当服务器以 `--library PATH`（或 `BUILD123D_PART_LIBRARY`）启动时才有。匹配方式是对零件的 name、description、category、tags 做忽略大小写的子串判断，因此只要库作者打了相应标签，中文关键词（如 `轴承`、`深沟球轴承`）也能命中。命中后立即调用 `load_part("name", '{"bore": 8.0}')`——搜索结果已经列出了全部参数、类型和默认值。命中项优先于对应的 `bd_warehouse` 类，因为它承载的是本项目自己的约定。
+2. `bd_warehouse`——先读 `build123d://bd_warehouse`，再在 `execute()` 内部导入，例如
+   `from bd_warehouse.bearing import SingleRowDeepGrooveBallBearing`。
+
+两者都未命中时，才从图元开始手工搭建。有一个例外：如果用户要的是可独立交付的产物——一个可导入的 `.py` 脚本，或一个 STEP 文件——就写纯 build123d 代码并按要求交付；不要假设 `bd_warehouse` 在本服务器环境之外也存在。
 
 ## 验证协议
 
@@ -142,7 +152,7 @@ pip install build123d-drafting-helpers
 | `build123d://quickref` | build123d API 快速参考：图元、布尔运算、定位、草图转三维、选择器、圆角。 |
 | `build123d://selectors` | 选择器 cookbook：顶面、圆边、按面积/长度/半径过滤、`Select.LAST`、圆角检测。 |
 | `build123d://session` | 实时会话状态：当前形状、具名对象、快照、命名空间变量。 |
-| `build123d://bd_warehouse` | 预构建的参数化零件目录：轴承、紧固件、齿轮、管道、链轮、螺纹。 |
+| `build123d://bd_warehouse` | 预构建的参数化零件目录：轴承、紧固件、齿轮、管道、链轮、螺纹，含尺寸串格式与孔操作用法。用于标准件之前先查 `search_library`（用户自己的零件库）。 |
 
 ## 单位
 

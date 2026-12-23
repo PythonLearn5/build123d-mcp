@@ -40,6 +40,9 @@ validity gate); install any into the project with install_skill(). Engineering
 drawings have moved to draftwright (https://github.com/pzfreo/draftwright),
 which publishes its own skill; it is importable inside execute(), so a drawing
 is built from live session geometry without leaving the session.
+For a standard or repeated part, search the part library with search_library()
+before bd_warehouse or hand-building. If the user asks for a standalone script
+or a STEP deliverable, deliver it.
 """
 
 # --- MCP tool annotations (#368) --------------------------------------------- #
@@ -1043,7 +1046,7 @@ def save_drawing_annotations(svg_path: str) -> str:
 
 @mcp.tool(annotations=_READ_ONLY)
 def search_library(query: str = "") -> str:
-    """Search the part library. query: keywords matched against name, description, tags, category (empty returns all). Returns name, category, description, tags, and full parameter specs including types, defaults, and descriptions."""
+    """Search the part library — check it FIRST for any standard or repeated part (bearing, fastener, shaft, bracket) before bd_warehouse or hand-building. query: keywords matched as case-insensitive substrings against name, description, tags, category (empty returns all); non-English terms such as 轴承 / 深沟球轴承 match when the library tags them. Returns name, category, description, tags, and full parameter specs including types, defaults, and descriptions."""
     if not _resolve_session().has_library:
         return "No part library configured. Start the server with --library PATH or set BUILD123D_PART_LIBRARY."
     return _resolve_session().search_library(query)
@@ -1350,10 +1353,18 @@ BUILD123D-MCP WORKFLOW GUIDE
    Use clip_at to position the cut at a specific world coordinate, not just the midpoint.
    Combine with measure(topology) on the unclipped shape to confirm what you see.
 
-8. PART LIBRARY
-   search_library("keyword") returns full parameter specs.
+8. PART LIBRARY — LOOK HERE FIRST FOR ANY STANDARD OR REPEATED PART
+   Available only when the server was started with --library; if search_library is missing
+   from tools/list, skip to section 9. For a bearing, fastener, shaft, seal, bracket or
+   anything the project already models, call search_library BEFORE hand-building or
+   reaching for bd_warehouse. Matching is case-insensitive substring over name + description
+   + category + tags, so non-English keywords work when the library tags them
+   (e.g. search_library("深沟球轴承") or ("轴承")).
    Call load_part("name", '{"param": value}') immediately — no second lookup needed.
    Unspecified parameters use the defaults shown in search results.
+   Routing order: search_library hit → use it (a hit carries the project's own conventions
+   and is preferred over an equivalent bd_warehouse class) → miss → bd_warehouse (section 9)
+   → miss → hand-build in execute().
 
 9. BD_WAREHOUSE FASTENERS, THREADS, GEARS, BEARINGS
    bd_warehouse ships with this server — import it directly in execute() instead of
@@ -1364,6 +1375,10 @@ BUILD123D-MCP WORKFLOW GUIDE
      execute('from bd_warehouse.fastener import CounterSunkScrew; print(CounterSunkScrew.sizes("iso10642"))')
    Use CounterSinkHole/TapHole/ClearanceHole/CounterBoreHole with the fastener object —
    never compute head geometry or tap-drill diameters manually.
+   Exception: if the user asks for a standalone deliverable — an importable .py script, a
+   STEP file, or geometry built from primitives — honour that request and write plain
+   build123d code (importing bd_warehouse inside such a script is fine, but do not assume it
+   is installed). Deliver the script the user asked for instead of substituting a library call.
 
 10. COMPLEX / HEAVY BUILDS
    The execute() timeout (default 120s) hard-limits a SINGLE call, not the session: if a
@@ -1510,7 +1525,7 @@ def build123d_session_state() -> str:
 @mcp.resource(
     "build123d://bd_warehouse",
     mime_type="text/plain",
-    description="Catalogue of pre-built parametric parts in bd_warehouse: bearings, fasteners, gears, pipes, threads, and more.",
+    description="Catalogue of pre-built parametric parts in bd_warehouse: bearings 轴承, fasteners 紧固件, gears 齿轮, pipes 管路, threads 螺纹, and more. Check search_library (custom part library) before using it for a standard part.",
 )
 def build123d_bd_warehouse() -> str:
     """bd_warehouse component catalogue."""
@@ -1781,6 +1796,9 @@ Workflow:
 
 Read the build123d://quickref resource before writing execute() code — it has accurate API syntax.
 Read the build123d://bd_warehouse resource for fastener/bearing/thread catalogue and usage patterns.
+For a standard or repeated part, call search_library first (Chinese keywords work when the
+library tags them); load_part on a hit. Only fall back to bd_warehouse or hand-built
+primitives when it misses — unless the user asked for a standalone script, which you deliver.
 Call workflow_hints() if unsure which tool to use next.
 """
     return [PromptMessage(role="user", content=TextContent(type="text", text=text))]

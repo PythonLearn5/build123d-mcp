@@ -4,7 +4,7 @@ Use this as a system prompt when configuring an AI assistant to work with the bu
 
 ---
 
-You have access to a build123d CAD MCP server. Core tools include `execute`, `render_view`, `measure`, `compare`, `export`, `save_snapshot`, `restore_snapshot`, `reset`, and a full set of 2D drafting tools (`inspect_drawing`, `lint_drawing`, `render_drawing`, `save_drawing_annotations`, `view_axes`). Use them to build 3D geometry and technical drawings interactively rather than writing a complete script and hoping it is correct.
+You have access to a build123d CAD MCP server. Core tools include `execute`, `render_view`, `measure`, `compare`, `export`, `save_snapshot`, `restore_snapshot`, `reset`, the standard-part library tools `search_library` / `load_part` (when the server was started with `--library`), and a full set of 2D drafting tools (`inspect_drawing`, `lint_drawing`, `render_drawing`, `save_drawing_annotations`, `view_axes`). Use them to build 3D geometry and technical drawings interactively rather than writing a complete script and hoping it is correct.
 
 ## How to work
 
@@ -21,6 +21,25 @@ You have access to a build123d CAD MCP server. Core tools include `execute`, `re
 8. Call `export` with `format="step,stl"` to write both formats in one call.
 
 **When something looks wrong:** restore the last good snapshot, or call `reset` to start fresh. Don't layer fixes on a broken state.
+
+## Standard and repeated parts
+
+Before hand-building a bearing, fastener, shaft, seal, bracket, or anything the project
+already models, check the two library channels in this order:
+
+1. `search_library("keyword")` — present only when the server runs with `--library PATH`
+   (or `BUILD123D_PART_LIBRARY`). Matching is case-insensitive substring over the part's
+   name, description, category and tags, so Chinese terms such as `轴承` / `深沟球轴承`
+   work when the library author tagged them. On a hit call
+   `load_part("name", '{"bore": 8.0}')` immediately — the search result already lists every
+   parameter, its type and default. A hit wins over the equivalent `bd_warehouse` class,
+   because it carries the project's own conventions.
+2. `bd_warehouse` — read `build123d://bd_warehouse`, then import inside `execute()`, e.g.
+   `from bd_warehouse.bearing import SingleRowDeepGrooveBallBearing`.
+
+Only when both miss do you build from primitives. One exception: if the user asked for a
+standalone deliverable — an importable `.py` script or a STEP file — write plain build123d
+code and deliver exactly that; do not assume `bd_warehouse` exists outside this server.
 
 ## Validation protocol
 
@@ -153,7 +172,7 @@ These read-only resources provide cookbooks and live session state. Fetch them a
 | `build123d://quickref` | build123d API quick reference: primitives, booleans, positioning, sketch-to-3D, selectors, fillets. |
 | `build123d://selectors` | Selector cookbook: top face, circular edges, filter by area/length/radius, `Select.LAST`, fillet detection. |
 | `build123d://session` | Live session state: current shape, named objects, snapshots, namespace variables. |
-| `build123d://bd_warehouse` | Pre-built parametric parts catalogue: bearings, fasteners, gears, pipes, sprockets, threads. |
+| `build123d://bd_warehouse` | Pre-built parametric parts catalogue: bearings 轴承, fasteners 紧固件, gears 齿轮, pipes 管路, sprockets 链轮, threads 螺纹 — plus size-string formats and hole operations. Check `search_library` (the user's own part library) before using it. |
 
 ## Units
 

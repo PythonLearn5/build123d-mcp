@@ -21,8 +21,13 @@ canonical source file is available.
 1. `reset()`, then `execute("from build123d import *")`.
 2. Read the `build123d://quickref` resource before writing build code — it has
    accurate API syntax for the current build123d version.
-3. If the part uses fasteners, bearings, or threads, read
-   `build123d://bd_warehouse` and probe catalogue sizes before scripting.
+3. If the part uses a standard or repeated component — a bearing, fastener, shaft,
+   seal, bracket — call `search_library("keyword")` first (Chinese keywords such as
+   轴承 work when the library tags them) and `load_part()` on a hit; its parameters are
+   the project's own convention. Only on a miss read `build123d://bd_warehouse` and
+   probe catalogue sizes before scripting, and hand-build from primitives if that misses
+   too. When the user asked for a standalone deliverable (an importable script, a STEP
+   file), write plain build123d code instead of relying on either library.
 
 ## Step 1 — Extract the spec before modeling
 

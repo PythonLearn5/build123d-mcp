@@ -155,9 +155,20 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 通过 `execute()` 内导入使用：
 
 - 螺纹（Thread）
-- 紧固件（Bolt、Nut、Screw）
+- 紧固件（Bolt、Nut、Washer、Screw）
 - 齿轮（Gear）
-- 轴承（Bearing）
+- 轴承（Bearing）——如 `SingleRowDeepGrooveBallBearing`，尺寸串形如 `M8-22-7`（即 608，8×22×7）
+
+完整目录（类名、构造签名、可用尺寸串）见 `build123d://bd_warehouse` 资源。
+
+### 两条零件库通道的优先级
+
+| 通道 | 来源 | 何时用 |
+|------|------|--------|
+| `search_library` / `load_part` | 用户以 `--library PATH` 挂入的自有零件库 | **标准件或重复件先查这里**；命中项承载项目自身约定，优先于对应的 bd_warehouse 类 |
+| bd_warehouse | 随服务器安装的第三方包，在 `execute()` 内 `import` | 自有库未命中时的通用标准件来源 |
+
+两者都未命中才从图元手搓。若用户明确要的是可独立交付的脚本/STEP，则写纯 build123d 代码，不要依赖服务器环境里的 bd_warehouse。
 
 ## 3. 渲染与可视化
 
@@ -308,8 +319,10 @@ STEP 跑权威门；只有完全 PASS 才替换 `filename`，FAIL 或网格门�
 
 | 工具 | 说明 |
 |------|------|
-| `search_library` | 按关键词搜索零件库 |
-| `load_part` | 加载命名零件，支持参数覆盖 |
+| `search_library` | 按关键词搜索零件库。匹配方式：对每个零件的 name + description + category + tags 做**忽略大小写的子串 AND** 判断（空白分词），因此中文关键词（如 `轴承`、`深沟球轴承`）在打了中文 tag 时可直接命中；`query` 传空返回全部。结果含完整参数规格（类型、默认值、说明） |
+| `load_part` | 加载命名零件，支持参数覆盖（JSON），未指定的参数用默认值；载入后注册为命名对象并成为 current_shape |
+
+未以 `--library` 启动时这两个工具不注册（注册表按 `has_library` 过滤），调用会返回提示启动方式的文本。标准件的路由优先级见第 2 节。
 
 ## 7. 工程绘图
 
@@ -397,7 +410,7 @@ STEP 跑权威门；只有完全 PASS 才替换 `filename`，FAIL 或网格门�
 | `build123d://drafting-api` | build123d-drafting-helpers 的 API 参考，从**已安装库**实时生成，签名与 `execute()` 实际导入的一致（⚠️ DEPRECATED #465） |
 | `build123d://presentation` | 展示性示意图手册：分组配色、特征高亮、带色块的图例、参考轴、标题、`Draft` 缩放；非工程图，不受 #465 影响 |
 | `build123d://session` | 实时会话状态 JSON（当前形状诊断、命名对象、快照、用户变量） |
-| `build123d://bd_warehouse` | 标准件库目录（轴承、紧固件、齿轮、管件、螺纹等） |
+| `build123d://bd_warehouse` | 标准件库目录（Bearings 轴承、Fasteners 紧固件、Gears 齿轮、Pipes 管路、Threads 螺纹等，中英对照标题），含尺寸串格式与孔操作；用于标准件前先查 `search_library` |
 | `build123d://skill/modeling` | 建模工作流技能 |
 | `build123d://skill/edit` | 修改既有 build123d 代码并校核几何差异 |
 | `build123d://skill/repair` | 修复未过有效性门的实体 |

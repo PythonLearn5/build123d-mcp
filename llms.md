@@ -470,11 +470,13 @@ Use `inspect_features` to inspect the imported part, and `diff_step(old="referen
 ---
 
 ### `search_library`
-Search the part library by keyword.
+Search the part library by keyword — check it **first** for any standard or repeated part (bearing, fastener, shaft, seal, bracket) before reaching for `bd_warehouse` or hand-building.
 
-**Input:** `query` (string, default `""`) — keywords matched against name, description, tags, category; empty returns all parts
+**Input:** `query` (string, default `""`) — whitespace-split terms, each matched as a case-insensitive substring against name + description + tags + category (all terms must hit); empty returns all parts. Non-English terms such as `轴承` / `深沟球轴承` match when the library tags them.
 
 **Returns:** name, category, description, tags, and full parameter specs (types, defaults, descriptions)
+
+**Routing:** a hit wins over the equivalent `bd_warehouse` class — it carries the project's own conventions. On a miss, read `build123d://bd_warehouse`; on a second miss, build from primitives. If the user asked for a standalone deliverable (an importable `.py` script, a STEP file), write plain build123d code instead.
 
 *Requires server started with `--library PATH` or `BUILD123D_PART_LIBRARY` env var.*
 
@@ -520,7 +522,7 @@ Return guidance on using these tools effectively.
 
 **No inputs.**
 
-**Returns:** plain text guide covering orient-first, measure-before-render, boolean verification, shape naming, checkpointing, cross-sections, and part library usage.
+**Returns:** plain text guide covering orient-first, measure-before-render, boolean verification, shape naming, checkpointing, cross-sections, and the part-library routing order (`search_library` hit → `bd_warehouse` → hand-built; with a standalone-script exemption).
 
 Call at the start of a session or whenever unsure which tool to reach for next.
 
@@ -623,7 +625,7 @@ Read-only resources that LLM clients can fetch without spending a tool-call roun
 | `build123d://selectors` | `text/plain` | Task-indexed selector cookbook: get the top face, find circular edges, filter by area/length/radius, `Select.LAST` in builder context, fillet detection, and the operator shortcuts. Every example is tested. Top of the resource shows the installed build123d version. |
 | `build123d://drafting` | `text/plain` | Code-first 2D engineering drawings cookbook: project a 3D part to a view, dimension with `ExtensionLine`/`DimensionLine`, add tolerances, compose a `TechnicalDrawing` title block, multi-view sheet layout, hole-table pattern, export to DXF. Uses build123d's existing `build123d.drafting` primitives — the LLM picks dimensions in code, the library renders them deterministically. |
 | `build123d://session` | `application/json` | Live session state: current shape diagnostics, named objects, snapshots, and Python namespace variables. Equivalent to calling `session_state()`. |
-| `build123d://bd_warehouse` | `text/plain` | Catalogue of pre-built parametric parts from bd_warehouse: bearings, fasteners, gears, pipes, sprockets, threads. Includes class names, descriptions, constructor signatures, and available sizes. |
+| `build123d://bd_warehouse` | `text/plain` | Catalogue of pre-built parametric parts from bd_warehouse: bearings 轴承, fasteners 紧固件, gears 齿轮, pipes 管路, sprockets 链轮, threads 螺纹 — section headings pair English with Chinese aliases. Includes class names, descriptions, constructor signatures, and available sizes (plus the bore-OD-width bearing size format). Check `search_library` before using it for a standard part. |
 
 Read these resources at session start to avoid tool round-trips for orientation data.
 

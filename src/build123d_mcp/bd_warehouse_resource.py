@@ -102,15 +102,17 @@ def build_bd_warehouse_text() -> str:
             "See https://github.com/gumyr/bd_warehouse for documentation."
         )
 
+    # English heading first (tests and clients key on it); the Chinese aliases after it
+    # exist so a non-English request maps to the right module when scanning this text.
     module_labels = {
-        "bd_warehouse.bearing": "Bearings",
-        "bd_warehouse.fastener": "Fasteners",
-        "bd_warehouse.flange": "Flanges",
-        "bd_warehouse.gear": "Gears",
-        "bd_warehouse.open_builds": "OpenBuilds parts",
-        "bd_warehouse.pipe": "Pipes",
-        "bd_warehouse.sprocket": "Sprockets",
-        "bd_warehouse.thread": "Threads",
+        "bd_warehouse.bearing": "Bearings 轴承 / 深沟球轴承 / 滚子轴承",
+        "bd_warehouse.fastener": "Fasteners 紧固件 / 螺栓 / 螺钉 / 螺母 / 垫圈",
+        "bd_warehouse.flange": "Flanges 法兰",
+        "bd_warehouse.gear": "Gears 齿轮",
+        "bd_warehouse.open_builds": "OpenBuilds parts 铝型材配件",
+        "bd_warehouse.pipe": "Pipes 管路 / 接头",
+        "bd_warehouse.sprocket": "Sprockets 链轮",
+        "bd_warehouse.thread": "Threads 螺纹",
     }
 
     _USAGE_PREAMBLE = """\
@@ -119,11 +121,25 @@ BD_WAREHOUSE COMPONENTS
 Pre-built parametric parts for build123d.
 Import each class from the module shown. All dimensions in mm unless noted.
 
+ROUTING — check these in order before hand-building a standard part
+  1. search_library (only if the server runs with --library): a hit is the project's own
+     part and wins over the equivalent class below. Keywords are matched against the
+     library's own tags, so Chinese terms such as 轴承 / 深沟球轴承 work there too.
+  2. bd_warehouse (this catalogue).
+  3. Hand-built primitives.
+  If the user asked for a standalone deliverable (an importable .py script, a STEP file,
+  primitives only), write plain build123d code — do not assume bd_warehouse is available
+  outside this server's environment.
+
 SIZE STRING FORMAT
   Use 'M6-1' not 'M6-1.0'. Always probe before scripting:
     from bd_warehouse.fastener import CounterSunkScrew
     print(CounterSunkScrew.sizes("iso10642"))
   This shows all valid strings and avoids format errors at build time.
+  Bearings key on a type first, then a bore-OD-width string:
+    from bd_warehouse.bearing import SingleRowDeepGrooveBallBearing as B
+    print(B.types())            # {'SKT'}
+    print(B.sizes("SKT"))       # 'M8-22-7' is a 608 (8x22x7 mm)
 
 HOLE OPERATIONS  (from bd_warehouse.fastener import ...)
   These accept a fastener object and derive all geometry from its ISO data.
