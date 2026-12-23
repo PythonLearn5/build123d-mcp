@@ -22,10 +22,12 @@ containment and no operation timeouts.
 import functools
 import inspect
 import json
+import logging
 import multiprocessing
 import os
 import sys
 import threading
+import time
 from collections.abc import Callable
 from typing import Any, NamedTuple, TypeVar, cast
 
@@ -774,7 +776,18 @@ class WorkerSession:
                     "This CAD session has been closed (evicted for idleness or explicitly "
                     "destroyed). Start a new session instead of reusing this handle."
                 )
-            return self._do_call(op, args, timeout)
+            start = time.monotonic()
+            outcome = "returned"
+            try:
+                return self._do_call(op, args, timeout)
+            except Exception as exc:
+                outcome = type(exc).__name__
+                raise
+            finally:
+                logging.getLogger(__name__).info(
+                    "cad_call op=%s elapsed_ms=%.1f outcome=%s",
+                    op, (time.monotonic() - start) * 1000, outcome,
+                )
 
     def _spawn_block_hint(self) -> str:
         """Point at --in-process once timeouts start repeating.
@@ -1005,7 +1018,11 @@ class WorkerSession:
         raise NotImplementedError
 
     @_op(_tool(f"{_T}.cross_sections:section_loops"), _export_budget)
-    def section_loops(self, z, object_name="", inside=None, region=None) -> str:
+    def section_loops(self, z, object_name="", inside=None, region=None, witnesses=None) -> str:
+        raise NotImplementedError
+
+    @_op(_tool(f"{_T}.drawing_export:export_drawing"), _export_budget)
+    def export_drawing(self, filename, object_name, requirements, format="step,stl") -> str:
         raise NotImplementedError
 
     @_op(_tool(f"{_T}.mesh_analysis:mesh_section"), _export_budget)

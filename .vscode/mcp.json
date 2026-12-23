@@ -3,7 +3,7 @@
     "build123d-mcp": {
       "type": "stdio",
       "command": "uv",
-      "args": ["run", "build123d-mcp"]
+      "args": ["run", "--directory", "${workspaceFolder}", "build123d-mcp", "--specialist-tools"]
     }
   }
 }

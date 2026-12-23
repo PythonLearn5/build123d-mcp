@@ -143,7 +143,7 @@ def _check(value, target, tol, source):
     }
 
 
-def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
+def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY, witnesses=None):
     """测量单实体指定截面内环；坐标为 frame 内毫米，region 为包含整环的 XY 矩形。"""
     from OCP.BRepTools import BRepTools_WireExplorer
     from build123d import Vertex
@@ -152,9 +152,18 @@ def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
         lo, hi = _xy(region[:2]), _xy(region[2:])
         if lo.X >= hi.X or lo.Y >= hi.Y:
             raise ValueError("region must be [xmin, ymin, xmax, ymax]")
+    if witnesses is not None:
+        if not witnesses or len(witnesses) > 128 or inside is not None or region is not None:
+            raise ValueError("use 1..128 named witnesses instead of inside/region")
+        points = {k: _xy(p) + Vector(0, 0, z) for k, p in witnesses.items()}
+        selected = {k: [] for k in points}
     witness = None if inside is None else _xy(inside) + Vector(0, 0, z)
     local = frame.to_local_coords(shape)
     if len(local.solids()) != 1:
+        if witnesses is not None:
+            return {"status": "unverified", "z": z, "features": {
+                k: {"status": "unverified", "reason": "expected one solid", "loops": []}
+                for k in points}}
         return {"status": "unverified", "reason": "expected one solid", "loops": []}
     loops = []
     for face in _section(local, z):
@@ -166,6 +175,11 @@ def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
             ):
                 continue
             disk = Face(wire)
+            if witnesses is not None:
+                names = [k for k, pt in points.items()
+                         if disk.is_inside(pt) and wire.distance_to(pt) > EPS]
+                if not names:
+                    continue
             if witness is not None and (
                 not disk.is_inside(witness) or wire.distance_to(witness) <= EPS
             ):
@@ -189,6 +203,23 @@ def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
                 rows.append(row)
                 walk.Next()
             loops.append({"segments": rows, "area": disk.area, "center": tuple(disk.center())[:2]})
+            if witnesses is not None:
+                for k in names:
+                    selected[k].append((loops[-1], len(names)))
+    if witnesses is not None:
+        features = {}
+        for k, matches in selected.items():
+            reason = None
+            if len(matches) != 1:
+                reason = f"selector matched {len(matches)} loops"
+            elif matches[0][1] != 1:
+                reason = "multiple witnesses selected the same loop"
+            elif any("reason" in s for s in matches[0][0]["segments"]):
+                reason = "unsupported boundary"
+            features[k] = ({"status": "unverified", "reason": reason, "loops": []}
+                           if reason else {"status": "measured", "loops": [matches[0][0]]})
+        ok = all(row["status"] == "measured" for row in features.values())
+        return {"status": "measured" if ok else "unverified", "z": z, "features": features}
     report = {"status": "measured", "loops": loops, "z": z}
     if (region is not None or witness is not None) and len(loops) != 1:
         report.update(status="unverified", reason=f"selector matched {len(loops)} loops")
@@ -200,8 +231,13 @@ def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY):
 def inspect_window(shape, z, inside, checks, *, frame=Plane.XY):
     """Measure an internal loop selected by an interior XY witness on a B-rep section."""
     local = frame.to_local_coords(shape)
+    return _inspect_window_faces(local, _section(local, z), z, inside, checks)
+
+
+def _inspect_window_faces(local, faces, z, inside, checks):
     query = _xy(inside) + Vector(0, 0, z)
-    loops = [w for f in _section(local, z) for w in f.inner_wires() if Face(w).is_inside(query)]
+    loops = [w for f in faces for w in f.inner_wires()
+             if Face(w).is_inside(query) and w.distance_to(query) > EPS]
     if len(loops) != 1:
         return {"status": "unverified", "reason": "no unique inner loop at witness"}
     edges = list(loops[0].edges())

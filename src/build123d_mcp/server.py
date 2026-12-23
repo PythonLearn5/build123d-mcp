@@ -611,25 +611,44 @@ def register_experimental_tools() -> None:
 
 
 def section_loops(z: float, object_name: str = "", inside: list[float] | None = None,
-                  region: list[float] | None = None) -> str:
+                  region: list[float] | None = None,
+                  witnesses: dict[str, list[float]] | None = None) -> str:
     """Measure ordered inner line/arc loops in world XY at z (mm). Optional interior XY witness
-    or enclosing [xmin,ymin,xmax,ymax] must identify one loop; otherwise returns unverified."""
-    return _resolve_session().section_loops(z, object_name, inside, region)
+    or enclosing [xmin,ymin,xmax,ymax] must identify one loop; otherwise returns unverified.
+    Instead pass witnesses={name:[x,y],...} to select distinct windows on ONE section.
+    For a tolerance check use inspect_window(shape,z,inside,checks) inside execute()."""
+    return _resolve_session().section_loops(z, object_name, inside, region, witnesses)
+
+
+def export_drawing(filename: str, object_name: str, requirements: list[dict],
+                   format: str = "step,stl") -> str:
+    """Preflight a single named solid and all declared drawing checks before STEP/STL export.
+    Each row needs unique id, drawing source, kind. hole_count: diameter_mm, count (recognizer
+    grouping, not a diameter tolerance check); window: z, inside, at, metric, target, tol
+    (Cartesian XY mm); sector: z,teeth,phase,root,tip,tol_mm,expected_count, optional
+    expected_end_centers_deg and tol_deg (tooth centres, not gap boundaries);
+    hole_table: z,tol_mm,holes [{target,xy,diameter}] covering ALL circular openings at z;
+    axial_span: xy,z_min,z_max,tol_mm (one material interval, world +Z);
+    not_built: omitted feature. unresolved: include every outstanding critical item, even if
+    unsupported. Any non-pass blocks writing. Returns entity and feature evidence; never infers
+    completeness of the caller's drawing list. Plain export is unchanged."""
+    return _resolve_session().export_drawing(filename, object_name, requirements, format)
 
 
 def overlay_section_loops(image_path: str, features: list[dict], controls: list[dict],
                           output_path: str, check_px: float = 3,
-                          polar_origin_xy: list[float] | None = None) -> str:
+                          polar_origin_xy: list[float] | None = None, require_reference_px: bool = False) -> str:
     """Overlay named section loops on one scan as a PNG. Features: {name,segments,reference_px?};
     use segments from section_loops, optional hand-picked boundary pixels per feature.
     Three shared {xy,pixel} controls: first two register, third checks handedness/scale.
     Optional shared polar_origin_xy (world XY mm): compare drawing/section sampled radial
     and angular extents for localized windows (<180 degrees). Drawing probes must cover
     both ends and radial extremes. Null means insufficient/unsuitable evidence.
-    Returns pixel scale and worst sampled boundary error, not a tolerance verdict."""
+    Set require_reference_px=True for quantitative use: missing samples return unverified
+    before image IO. Returns sampled distances, not a tolerance verdict."""
     from build123d_mcp.tools.profile_overlay import overlay_section_loops as overlay
 
-    return overlay(image_path, features, controls, output_path, check_px, polar_origin_xy)
+    return overlay(image_path, features, controls, output_path, check_px, polar_origin_xy, require_reference_px)
 
 
 def register_specialist_tools() -> None:
@@ -644,6 +663,8 @@ def register_specialist_tools() -> None:
             mcp.tool(annotations=_READ_ONLY)(fn)
     if "overlay_section_loops" not in existing:
         mcp.tool(annotations=_IDEMPOTENT)(overlay_section_loops)
+    if "export_drawing" not in existing:
+        mcp.tool(annotations=_IDEMPOTENT)(export_drawing)
 
 
 # Optional tool groups that a context-sensitive deployment can drop to slim the tool

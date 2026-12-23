@@ -121,7 +121,11 @@ def test_hole_table_and_protected_material():
     assert inspect_regions(model.cut(bore(15, 15)), keep)["status"] == "mismatch"
 
 
-def test_sector_end():
+def test_sector_end(tmp_path):
+    import json
+
+    from build123d_mcp.session import Session
+    from build123d_mcp.tools.drawing_export import export_drawing
     # Root above base circle: exact same nominal 102 -> 85 scenario at 1:9 scale.
     gear = involute_spur_gear(2, 102, 3, toothless=(241, 301))
 
@@ -144,8 +148,20 @@ def test_sector_end():
     assert len(report["end_centers_deg"]) == 2
     k = round(report["end_centers_deg"][0] * 102 / 360)
     cutter = (Pos(101.9, 0, 0) * Solid.make_box(4, 2, 3)).rotate(Axis.Z, k * 360 / 102)
-    damaged = inspect(gear.cut(cutter))
+    chipped = gear.cut(cutter)
+    damaged = inspect(chipped)
     assert damaged["complete"] == 84 and damaged["status"] == "mismatch", damaged
+
+    session = Session()
+    requirements = [dict(id="teeth", kind="sector", source="fixture", z=1, teeth=102,
+                         phase=0, root=99.5, tip=104, tol_mm=0.08, expected_count=85,
+                         expected_end_centers_deg=[68 * 360 / 102, 86 * 360 / 102], tol_deg=0.01),
+                    dict(id="gap_boundary", kind="unresolved", source="physical boundary not measured")]
+    for shape, expected in [(gear, "PASS"), (chipped, "FAIL")]:
+        session.objects["rim"] = shape
+        r = json.loads(export_drawing(session, str(tmp_path / "rim"), "rim", requirements))
+        assert [c["status"] for c in r["checks"]] == [expected, "UNVERIFIED"]
+        assert not r["released"] and not list(tmp_path.iterdir())
 
 
 def test_overlay():

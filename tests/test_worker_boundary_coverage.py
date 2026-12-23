@@ -223,6 +223,17 @@ def _section_loops(ws, tmp_path):
     ws.execute("show(Box(10,10,4) - Cylinder(2,6), 'window')")
     report = json.loads(ws.section_loops(0, "window", [0, 0]))
     assert report["loops"][0]["segments"][0]["radius"] == pytest.approx(2)
+    batched = json.loads(ws.section_loops(0, "window", witnesses={"W": [0, 0]}))
+    assert batched["features"]["W"]["loops"] == report["loops"]
+
+
+def _export_drawing(ws, tmp_path):
+    path = tmp_path / "blocked"
+    report = json.loads(ws.export_drawing(str(path), "a", [
+        {"id": "F1", "source": "fixture", "kind": "hole_count", "count": 1, "diameter_mm": 2}]))
+    assert all(r["status"] == "PASS" for r in report["entity"])
+    assert report["checks"][0]["status"] == "FAIL"
+    assert not path.with_suffix(".step").exists()
 
 
 def _mesh_section(ws, tmp_path):
@@ -378,6 +389,7 @@ SESSION_STATEFUL_TOOLS = {
     "diff_step": _diff_step,
     "cross_sections": _cross_sections,
     "section_loops": _section_loops,
+    "export_drawing": _export_drawing,
     "mesh_section": _mesh_section,
     "mesh_holes": _mesh_holes,
     "inspect_part": _inspect_part,

@@ -1,20 +1,20 @@
 import json
 
 
-def _loops_report(shape, z, inside, region):
+def _loops_report(shape, z, inside, region, witnesses=None):
     from build123d_mcp.drawing_features import section_loops
 
-    return json.dumps(section_loops(shape, z, inside, region))
+    return json.dumps(section_loops(shape, z, inside, region, witnesses=witnesses))
 
 
-def section_loops(session, z, object_name="", inside=None, region=None):
+def section_loops(session, z, object_name="", inside=None, region=None, witnesses=None):
     from build123d_mcp.tools._bounded import run_bounded_shape_op
     from build123d_mcp.tools.measure import _resolve_shape
 
     shape = _resolve_shape(session, object_name)
     return run_bounded_shape_op(
-        session, "section_loops", {"": shape}, dict(z=z, inside=inside, region=region),
-        in_process=lambda: _loops_report(shape, z, inside, region),
+        session, "section_loops", {"": shape}, dict(z=z, inside=inside, region=region, witnesses=witnesses),
+        in_process=lambda: _loops_report(shape, z, inside, region, witnesses),
     )
 
 

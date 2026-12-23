@@ -2,7 +2,7 @@
   "mcpServers": {
     "build123d-mcp": {
       "command": "uv",
-      "args": ["tool", "run", "--upgrade", "--python", "3.12", "build123d-mcp"]
+      "args": ["run", "build123d-mcp", "--specialist-tools"]
     }
   }
 }

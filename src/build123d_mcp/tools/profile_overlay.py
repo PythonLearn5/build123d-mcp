@@ -139,7 +139,12 @@ def draw_profiles(image, features, controls, check_px=3, polar_origin_xy=None):
                  "polar_origin_xy": polar_origin_xy, "features": report, "visual_only": True}
 
 
-def overlay_section_loops(image_path, features, controls, output_path, check_px=3, polar_origin_xy=None):
+def overlay_section_loops(image_path, features, controls, output_path, check_px=3, polar_origin_xy=None,
+                          require_reference_px=False):
+    missing = [f.get("name") for f in features if not f.get("reference_px")]
+    if require_reference_px and missing:
+        return json.dumps({"status": "unverified", "visual_only": True, "missing_reference_px": missing,
+                           "reason": "only a visual overlay is possible without drawing samples; no PNG written"})
     source = safe_input_path(image_path)
     check_input_size(source, "raster")
     dest = Path(safe_output_path(output_path))
@@ -151,4 +156,4 @@ def overlay_section_loops(image_path, features, controls, output_path, check_px=
         out, report = draw_profiles(image, features, controls, check_px, polar_origin_xy)
     dest.parent.mkdir(parents=True, exist_ok=True)
     out.save(dest, format="PNG")
-    return json.dumps(dict(report, output=str(dest)))
+    return json.dumps(dict(report, missing_reference_px=missing, output=str(dest)))

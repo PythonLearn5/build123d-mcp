@@ -107,15 +107,17 @@ def test_specialist_tools_are_read_only_when_enabled():
     # when wired in by --specialist-tools.
     before = set(_annotations())
     specialist = ("check_model", "inspect_interference", "dfm_check", "section_loops")
-    assert (set(specialist) | {"overlay_section_loops"}) & before == set()
+    outputs = ("overlay_section_loops", "export_drawing")
+    assert (set(specialist) | set(outputs)) & before == set()
     server.register_specialist_tools()
     try:
         a = _annotations()
         for n in specialist:
             assert a[n].read_only_hint is True, n
-        assert a["overlay_section_loops"].read_only_hint is False
+        for name in outputs:
+            assert a[name].read_only_hint is False
     finally:
-        for name in (*specialist, "overlay_section_loops"):
+        for name in (*specialist, *outputs):
             try:
                 server.mcp.remove_tool(name)
             except Exception:  # noqa: BLE001 - tolerate a not-registered tool
