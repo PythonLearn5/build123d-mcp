@@ -80,7 +80,8 @@ powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 stop
 powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 start -SkipSync `
   -SpecialistTools 1 `
   -ExperimentalTools 0 `
-  -DisableToolGroups drawing
+  -DisableToolGroups drawing `
+  -PartLibrary 'D:\parts'
 ```
 
 有零件库目录就再加 `-PartLibrary 'D:\parts'`（多出 `search_library` / `load_part`）。
@@ -107,6 +108,7 @@ bash scripts/start-http-background.sh stop
 SPECIALIST_TOOLS=1 \
 EXPERIMENTAL_TOOLS=0 \
 DISABLE_TOOL_GROUPS=drawing \
+PART_LIBRARY=/data/parts \
   bash scripts/start-http-background.sh restart
 ```
 
