@@ -72,6 +72,22 @@ powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 stop
 
 依赖已就绪时加 `-SkipSync` 跳过 `uv sync`，重启快很多。
 
+推荐启动（全部推荐能力 + 去掉过时能力）——开齐 6 个专家级诊断工具，摘掉已 DEPRECATED 的
+2D 绘图工具组（#465，绘图改由 [draftwright](https://github.com/pzfreo/draftwright) 承担），
+未生产就绪的实验性工具（#362）保持关闭：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 start -SkipSync `
+  -SpecialistTools 1 `
+  -ExperimentalTools 0 `
+  -DisableToolGroups drawing
+```
+
+有零件库目录就再加 `-PartLibrary 'D:\parts'`（多出 `search_library` / `load_part`）。
+这套组合对外是 **49 个工具**（55 − 6）——数量与“全关”恰好相同，但组成不同：多 6 个诊断、
+少 6 个过时绘图。启动日志会打印 `工具面：49 个（专家级=1 实验性=0 部件库=False 绘图组=关）`
+供对账，口径见 §4.1。
+
 ### Linux / macOS
 
 ```bash
@@ -83,6 +99,20 @@ bash scripts/start-http-background.sh stop
 
 > sh 版走的是 `uv tool install` 装出来的全局可执行文件，且默认 `HOST_IP` 指向原作者
 > 的局域网地址。用之前先按脚本头部的注释改 `EXEC_BIN` 和 `HOST_IP`。
+> 两个脚本支持同样的特殊能力开关：ps1 用命令行参数，sh 用环境变量（见 §4.1–§4.3）。
+
+推荐启动（全部推荐能力 + 去掉过时能力）——与上面的 Windows 示例等价，开关写成环境变量：
+
+```bash
+SPECIALIST_TOOLS=1 \
+EXPERIMENTAL_TOOLS=0 \
+DISABLE_TOOL_GROUPS=drawing \
+  bash scripts/start-http-background.sh restart
+```
+
+有零件库再加一行 `PART_LIBRARY=/data/parts`（多出 `search_library` / `load_part`）。
+这套组合对外是 **49 个工具**（55 − 6：开 6 个专家级诊断、摘 6 个已 DEPRECATED 的绘图工具），
+启动时会打印 `工具面：约 49 个（专家级=1 实验性=0 部件库=无 绘图组=关）`。
 
 ---
 
@@ -98,8 +128,93 @@ bash scripts/start-http-background.sh stop
 | `-HostIp` | `HOST_IP` | 空 | 对外访问地址，写入 Host 白名单 |
 | `-MaxSessions` | `MAX_SESSIONS` | `4` | 并发会话数，每会话约占数百 MB |
 | `-IdleTimeout` | `IDLE_TIMEOUT` | `3600` | 空闲会话回收秒数 |
-| `-PartLibrary` | `PART_LIBRARY` | 空 | 部件库目录 |
+| `-PartLibrary` | `PART_LIBRARY` | 空 | 部件库目录，启用后 `search_library`/`load_part` 才会出现在工具面上 |
+| `-SpecialistTools` | `SPECIALIST_TOOLS` | `1` | 专家级诊断工具（+6），见 4.1 |
+| `-ExperimentalTools` | `EXPERIMENTAL_TOOLS` | `0` | 实验性工具（+2），见 4.1 |
+| `-Tools` | `BUILD123D_TOOLS` | 空 | 工具面白名单，只暴露列出的工具，见 4.1 |
+| `-DisableToolGroups` | `DISABLE_TOOL_GROUPS` | 空 | 整组摘除的可选工具组，目前只有 `drawing`，见 4.1 |
+| `-ExtraRoots` | `EXTRA_ROOTS` | 空 | 额外授权读写的目录，`;` 分隔，见 4.2 |
+| `-AllowImports` | `ALLOW_IMPORTS` | 空 | 沙箱额外放行的 import，逗号分隔，见 4.2 |
+| `-NoSandbox` | `NO_SANDBOX` | `0` | 完全禁用 `execute()` 沙箱，见 4.2 |
+| `-ExecTimeout` | `EXEC_TIMEOUT` | `0`（内置 120） | `execute()` 超时秒数 |
 | `-SkipSync` | — | 关 | 跳过 `uv sync` |
+
+> 布尔项接受 `1/0`、`true/false`、`on/off`、`yes/no`；非法取值直接报错退出，不会静默按“关”处理。
+
+### 4.1 特殊能力：工具面开关
+
+服务端按分组暴露工具，脚本的参数与环境变量一一对应（口径见
+[docs/capabilities.md](docs/capabilities.md)）：
+
+| 开关 | 环境变量 | 增加的工具 | 数量 |
+| --- | --- | --- | --- |
+| `-SpecialistTools 1` | `BUILD123D_SPECIALIST_TOOLS=1` | `check_model`、`inspect_interference`、`dfm_check`、`export_drawing`、`section_loops`、`overlay_section_loops` | +6 |
+| `-ExperimentalTools 1` | `BUILD123D_EXPERIMENTAL=1` | `verify_spec`、`suggest_spec`（尚未生产就绪，#362） | +2 |
+| `-PartLibrary <路径>` | `BUILD123D_PART_LIBRARY=<路径>` | `search_library`、`load_part` | +2 |
+| `-DisableToolGroups drawing` | `BUILD123D_DISABLE_TOOL_GROUPS=drawing` | 摘掉 6 个已 DEPRECATED（#465）的 2D 绘图工具 | −6 |
+| `-Tools a,b,c` | `BUILD123D_TOOLS=a,b,c` | 只保留白名单内的工具，其余全部摘除 | =列表长度 |
+
+对外暴露数量：
+
+| 组合 | 工具数 |
+| --- | --- |
+| 全关（不含部件库） | 49 |
+| `-SpecialistTools 1`（本脚本默认） | **55** |
+| `-SpecialistTools 1 -ExperimentalTools 1` | 57 |
+| 再加 `-PartLibrary <路径>` | 59（上限） |
+
+> **默认值变化**：脚本此前不写这些环境变量（等价于全关，49 个），现在默认开启专家级工具，
+> 与 sh 版和 [.trae/mcp.json](.trae/mcp.json) / [.mcp.json](.mcp.json) 里的 `--specialist-tools` 对齐。
+> 想回到最小面：`restart -SpecialistTools 0 -SkipSync`。
+>
+> 启动时会打印实际工具面，便于和客户端配置对账：
+> `工具面：55 个（专家级=1 实验性=0 部件库=False 绘图组=开）`。
+
+```powershell
+# 只开建模最小集，削减每次请求的 schema 开销（评测/流水线常用）
+powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 start `
+  -Tools execute,execute_file,session_state,validate,measure,export
+
+# 开专家级 + 实验性，并摘掉已废弃的绘图工具组
+powershell -ExecutionPolicy Bypass -File scripts/start-http-background.ps1 restart `
+  -SpecialistTools 1 -ExperimentalTools 1 -DisableToolGroups drawing -SkipSync
+```
+
+注意 `-Tools` 是**精确工具名**白名单，写错的名字不会报错但也换不来任何东西；
+`search_library`/`load_part` 在未配 `-PartLibrary` 时本就被服务端自动隐藏。
+
+### 4.2 沙箱与文件权限
+
+这三项放宽安全边界，只在可信环境使用；脚本默认全部关闭。
+
+| 参数 | 作用 | 风险 |
+| --- | --- | --- |
+| `-ExtraRoots 'D:\proj;E:\cad'` | 除服务器 `cwd` 与临时目录之外，额外授权读写的根目录（路径按 `realpath` 校验，软链逃逸与 `..` 仍被拒） | 扩大可读写的磁盘范围 |
+| `-AllowImports scipy,pandas` | 在沙箱默认白名单（build123d、bd_warehouse、math、numpy、安全 stdlib）之外放行指定包 | 放行包的副作用不受控 |
+| `-NoSandbox 1` | 完全禁用 `execute()` 沙箱（AST 检查、受限 builtins、import 白名单），等价 `--allow-all-imports` | 代码可访问文件系统/网络；HTTP 模式下等于把机器交给调用方 |
+
+`-ExecTimeout 600` 把 `execute()` 超时从默认 120 秒放宽，用于大网格或长扫描，不涉及安全性。
+
+脚本在 `-NoSandbox 1` 时会打印黄色警告。**不要**把 `-NoSandbox 1` 与 §6 的局域网暴露组合使用。
+
+### 4.3 Linux / macOS（sh 版）
+
+sh 版没有命令行参数，同名开关走环境变量（默认值与 Windows 脚本一致）：
+
+```bash
+SPECIALIST_TOOLS=0 bash scripts/start-http-background.sh restart          # 关专家级
+EXPERIMENTAL_TOOLS=1 bash scripts/start-http-background.sh restart        # 开实验性
+TOOLS=execute,export bash scripts/start-http-background.sh restart        # 白名单
+DISABLE_TOOL_GROUPS=drawing bash scripts/start-http-background.sh restart # 摘绘图组
+PART_LIBRARY=/data/parts bash scripts/start-http-background.sh restart    # 部件库
+EXTRA_ROOTS=/data/cad:/srv/jobs bash scripts/start-http-background.sh start # 额外读写根（: 分隔）
+ALLOW_IMPORTS=scipy,pandas NO_SANDBOX=1 EXEC_TIMEOUT=600 \
+  bash scripts/start-http-background.sh start                             # 沙箱放宽（危险）
+```
+
+留空即表示不启用该项（脚本会 `unset` 对应 `BUILD123D_*`，避免继承来的残留）。
+sh 版启动时同样打印工具面数量。`--memory-limit-mb` / `--cpu-limit-s` / `--viewer-socket`
+仅在 Linux/macOS 有效，见 §9。
 
 ---
 
@@ -196,6 +311,13 @@ $env:BUILD123D_PORT = "8796"
 
 ```powershell
 .\.venv\Scripts\build123d-mcp.exe --transport http --host 127.0.0.1 --port 8796
+```
+
+特殊能力同样可以直接传参（与脚本的环境变量等价）：
+
+```powershell
+.\.venv\Scripts\build123d-mcp.exe --transport http --port 8796 `
+  --specialist-tools --experimental --disable-tool-groups drawing
 ```
 
 全部可选项见 `--help`。Windows 上 `--memory-limit-mb`、`--cpu-limit-s`、
