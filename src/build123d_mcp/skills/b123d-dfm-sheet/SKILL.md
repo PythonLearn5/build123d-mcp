@@ -1,3 +1,8 @@
+---
+name: b123d-dfm-sheet
+description: Design-for-sheet-metal workflow — bend allowance, k-factor and thickness design rules, then check a build123d shape with dfm_check(process='sheet').
+---
+
 # Design and Check Sheet-Metal Parts (b123d-dfm-sheet)
 
 Use this skill when a part is **cut and bent from sheet** and you want it

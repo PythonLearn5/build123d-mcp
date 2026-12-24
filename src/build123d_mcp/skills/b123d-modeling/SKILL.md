@@ -1,3 +1,8 @@
+---
+name: b123d-modeling
+description: Build 3D CAD parts and assemblies with build123d via the build123d-mcp MCP server, including spec extraction from technical drawings, incremental build/measure/render verification, dominant-form correction, and export.
+---
+
 # Build 3D Geometry with build123d
 
 Use this skill when asked to model, build, or modify a 3D part or assembly with
@@ -15,6 +20,10 @@ verified checkpoint. Do not globally rebuild a checkpoint merely because a
 canonical source file is available.
 
 ---
+
+> **build123d 0.15+** ships `nanocct` instead of `OCP`. Where an example below says
+> `from OCP.X import ...`, write `from nanocct.X import ...`; `version()` shows which
+> build123d you have.
 
 ## Step 0 — Start the session
 

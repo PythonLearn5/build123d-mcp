@@ -145,7 +145,7 @@ def _check(value, target, tol, source):
 
 def section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY, witnesses=None):
     """测量单实体指定截面内环；坐标为 frame 内毫米，region 为包含整环的 XY 矩形。"""
-    from OCP.BRepTools import BRepTools_WireExplorer
+    from build123d_mcp.occt.BRepTools import BRepTools_WireExplorer
     from build123d import Vertex
 
     if region is not None:

@@ -1,3 +1,8 @@
+---
+name: b123d-dfm-cnc
+description: Design-for-CNC-machining workflow — tooling, reach and geometry design rules, then check a build123d shape with dfm_check(process='cnc').
+---
+
 # Design and Check CNC-Machined Parts (b123d-dfm-cnc)
 
 Use this skill when a part will be **CNC milled** and you want it designed to

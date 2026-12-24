@@ -1602,9 +1602,9 @@ def suggest_view_layout(
 )
 def build123d_drawing_skill() -> str:
     """b123d-drawing engineering workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("drawing")
+    return _strip_frontmatter(_load_raw("drawing"))
 
 
 @mcp.resource(
@@ -1614,9 +1614,9 @@ def build123d_drawing_skill() -> str:
 )
 def build123d_modeling_skill() -> str:
     """b123d-modeling workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("modeling")
+    return _strip_frontmatter(_load_raw("modeling"))
 
 
 @mcp.resource(
@@ -1626,9 +1626,9 @@ def build123d_modeling_skill() -> str:
 )
 def build123d_edit_skill() -> str:
     """b123d-edit workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("edit")
+    return _strip_frontmatter(_load_raw("edit"))
 
 
 @mcp.resource(
@@ -1638,9 +1638,9 @@ def build123d_edit_skill() -> str:
 )
 def build123d_repair_skill() -> str:
     """b123d-repair workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("repair")
+    return _strip_frontmatter(_load_raw("repair"))
 
 
 @mcp.resource(
@@ -1650,9 +1650,9 @@ def build123d_repair_skill() -> str:
 )
 def build123d_repair_loop_skill() -> str:
     """b123d-repair-loop workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("repair-loop")
+    return _strip_frontmatter(_load_raw("repair-loop"))
 
 
 @mcp.resource(
@@ -1662,9 +1662,9 @@ def build123d_repair_loop_skill() -> str:
 )
 def build123d_positioning_skill() -> str:
     """b123d-positioning workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("positioning")
+    return _strip_frontmatter(_load_raw("positioning"))
 
 
 @mcp.resource(
@@ -1674,9 +1674,9 @@ def build123d_positioning_skill() -> str:
 )
 def build123d_project_layout_skill() -> str:
     """b123d-project-layout workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("project-layout")
+    return _strip_frontmatter(_load_raw("project-layout"))
 
 
 @mcp.resource(
@@ -1686,9 +1686,9 @@ def build123d_project_layout_skill() -> str:
 )
 def build123d_dfm_printing_skill() -> str:
     """b123d-dfm-printing workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("dfm-printing")
+    return _strip_frontmatter(_load_raw("dfm-printing"))
 
 
 @mcp.resource(
@@ -1698,9 +1698,9 @@ def build123d_dfm_printing_skill() -> str:
 )
 def build123d_dfm_cnc_skill() -> str:
     """b123d-dfm-cnc workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("dfm-cnc")
+    return _strip_frontmatter(_load_raw("dfm-cnc"))
 
 
 @mcp.resource(
@@ -1710,9 +1710,9 @@ def build123d_dfm_cnc_skill() -> str:
 )
 def build123d_dfm_sheet_skill() -> str:
     """b123d-dfm-sheet workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("dfm-sheet")
+    return _strip_frontmatter(_load_raw("dfm-sheet"))
 
 
 @mcp.resource(
@@ -1722,17 +1722,17 @@ def build123d_dfm_sheet_skill() -> str:
 )
 def build123d_dfm_molding_skill() -> str:
     """b123d-dfm-molding workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
-    return _load_raw("dfm-molding")
+    return _strip_frontmatter(_load_raw("dfm-molding"))
 
 
 @mcp.tool(annotations=_MUTATING)
 def install_skill(target: str = "claude", force: bool = False, skill: str = "modeling") -> str:
     """Copy a b123d workflow skill into the current project.
 
-    Writes the appropriate config file for the requested agent so the
-    step-by-step workflow is available in future sessions.
+    Writes an Agent Skills spec-compliant SKILL.md (with YAML frontmatter)
+    so the step-by-step workflow is discoverable in future sessions.
 
     skill: which workflow to install (default "modeling")
       - drawing   → DEPRECATED; still installs, but drawing generation has moved to
@@ -1744,11 +1744,10 @@ def install_skill(target: str = "claude", force: bool = False, skill: str = "mod
       - positioning → place, align and mate parts; numeric fit checks
       - project-layout → reproducible project structure and execute_file()
       - dfm-printing / dfm-cnc / dfm-sheet / dfm-molding → design rules + dfm_check()
-    target: one of "claude" (default), "agents-md", "cursor", "windsurf"
+    target: one of "claude" (default), "dot-agents"
       - claude     → .claude/skills/<skill-dir>/SKILL.md  (Claude Code)
-      - agents-md  → AGENTS.md  (Codex CLI, Antigravity, GitHub Copilot, Cline)
-      - cursor     → .cursor/rules/<skill-dir>.mdc
-      - windsurf   → .windsurfrules
+      - dot-agents → .agents/skills/<skill-dir>/SKILL.md
+                     (Codex CLI, Antigravity, OpenCode, Cursor, GitHub Copilot, Cline)
     force: overwrite existing installation (default False)
     """
     from build123d_mcp.tools.install_skill import install_skill as _install

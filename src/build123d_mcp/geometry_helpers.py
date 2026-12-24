@@ -306,7 +306,7 @@ def safe_cut(base, *tools, tol: float = 1e-4, heal: bool = True):
     if not tools:
         raise ValueError("safe_cut(): at least one tool to cut is required")
 
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Cut
 
     op = BRepAlgoAPI_Cut()
     op.SetFuzzyValue(float(tol))

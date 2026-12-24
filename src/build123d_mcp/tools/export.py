@@ -71,7 +71,9 @@ def _resolve_shape(session, object_name: str):
 
 
 def _stl_write(shape, abs_path: str) -> None:
-    verts, tris = shape.tessellate(0.001, 0.1)
+    from build123d_mcp._ocp_compat import tessellate
+
+    verts, tris = tessellate(shape, 0.001, 0.1)
 
     with open(abs_path, "wb") as f:
         f.write(b"\x00" * 80)  # header
@@ -383,6 +385,8 @@ def _write_3mf(shape, abs_path: str, material: str = "") -> None:
     import xml.etree.ElementTree as ET
     from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+    from build123d_mcp._ocp_compat import tessellate
+
     core_ns = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
     ct_ns = "http://schemas.openxmlformats.org/package/2006/content-types"
     rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -424,7 +428,7 @@ def _write_3mf(shape, abs_path: str, material: str = "") -> None:
         with zf.open(model_info, "w") as fh:
             if len(bodies) == 1 and bodies[0][1] is None:
                 # No material: keep the exact pre-material single-object stream.
-                verts, tris = shape.tessellate(0.001, 0.1)
+                verts, tris = tessellate(shape, 0.001, 0.1)
                 _stream_model_part(fh, verts, tris, core_ns)
             else:
                 _stream_model_part_material(fh, bodies, core_ns)
@@ -646,8 +650,8 @@ def _n_solids(shape) -> int:
 
 
 def _raw_step_write(shape, abs_path: str, *, single_solid: bool = False) -> bool:
-    from OCP.IFSelect import IFSelect_ReturnStatus
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from build123d_mcp.occt.IFSelect import IFSelect_ReturnStatus
+    from build123d_mcp.occt.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
     transfer_shape = shape.solids()[0] if single_solid else shape
     writer = STEPControl_Writer()
@@ -662,8 +666,9 @@ def _single_solid_step_is_flat(abs_path: str, n_solids: int) -> bool:
 def _flat_single_solid_copy(shape):
     """Return one located solid as identity-location geometry for flat CAF STEP."""
     from build123d import Solid
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.TopLoc import TopLoc_Location
+
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from build123d_mcp.occt.TopLoc import TopLoc_Location
 
     solid = shape.solids()[0]
     wrapped = solid.wrapped

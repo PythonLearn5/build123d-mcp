@@ -14,12 +14,11 @@ from typing import Any
 
 import augura
 from build123d import Face
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_SurfaceType
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS
-from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+from build123d_mcp._ocp_compat import IndexedDataMapOfShapeListOfShape, to_face
+from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
+from build123d_mcp.occt.GeomAbs import GeomAbs_SurfaceType
+from build123d_mcp.occt.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from build123d_mcp.occt.TopExp import TopExp
 
 __all__ = [
     "bbox_size",
@@ -143,7 +142,7 @@ def cylindrical_faces(shape: Any) -> list[dict[str, Any]]:
     a fillet less)."""
     found: list[dict[str, Any]] = []
     for index, face in enumerate(shape.faces()):
-        adaptor = BRepAdaptor_Surface(TopoDS.Face_s(face.wrapped))
+        adaptor = BRepAdaptor_Surface(to_face(face.wrapped))
         if adaptor.GetType() != GeomAbs_SurfaceType.GeomAbs_Cylinder:
             continue
         cylinder = adaptor.Cylinder()
@@ -199,13 +198,13 @@ def _edges(shape: Any) -> list[Any]:
     return list(shape.edges())
 
 
-def _edge_faces(shape: Any) -> TopTools_IndexedDataMapOfShapeListOfShape:
-    mapping = TopTools_IndexedDataMapOfShapeListOfShape()
+def _edge_faces(shape: Any) -> IndexedDataMapOfShapeListOfShape:
+    mapping = IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape.wrapped, TopAbs_EDGE, TopAbs_FACE, mapping)
     return mapping
 
 
-def _adjacent(edge: Any, mapping: TopTools_IndexedDataMapOfShapeListOfShape) -> list[Any] | None:
+def _adjacent(edge: Any, mapping: IndexedDataMapOfShapeListOfShape) -> list[Any] | None:
     if not mapping.Contains(edge.wrapped):
         return None
     faces = [Face(shape) for shape in mapping.FindFromKey(edge.wrapped)]

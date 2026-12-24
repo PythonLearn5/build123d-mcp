@@ -1,3 +1,8 @@
+---
+name: b123d-repair
+description: Diagnose and repair invalid build123d or imported STEP solids that fail validate() or the export gate using explicit build123d/OCP repair code, snapshots, and export-gate verification.
+---
+
 # Repair Invalid Geometry with build123d (b123d-repair)
 
 Use this skill when `validate()` or the `export()` gate reports FAIL on a shape —
@@ -32,6 +37,10 @@ prevents the agent from reasoning about design intent and makes a
 successful repair hard to distinguish from accidental geometry surgery.
 
 ---
+
+> **build123d 0.15+** ships `nanocct` instead of `OCP`. Where an example below says
+> `from OCP.X import ...`, write `from nanocct.X import ...`; `version()` shows which
+> build123d you have.
 
 ## Step 0 — Diagnose before cutting
 

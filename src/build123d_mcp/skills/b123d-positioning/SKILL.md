@@ -1,3 +1,8 @@
+---
+name: b123d-positioning
+description: Assembly positioning, alignment and mating workflow for build123d — coordinate frames, .located() versus .moved(), joint types, and numeric fit checks with align_check() and clearance().
+---
+
 # Position, Align and Mate build123d Geometry (b123d-positioning)
 
 Use this skill when placing parts, defining mating datums, or checking that an

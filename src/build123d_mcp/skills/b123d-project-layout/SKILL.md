@@ -1,3 +1,8 @@
+---
+name: b123d-project-layout
+description: Project layout conventions for build123d-mcp — canonical model.py, a named parameter block, parts modules and execute_file() provenance, so a CAD project stays reproducible from code.
+---
+
 # Lay Out a build123d-mcp Project (b123d-project-layout)
 
 Use this skill when starting a CAD project, adding parts to one, or deciding where the canonical

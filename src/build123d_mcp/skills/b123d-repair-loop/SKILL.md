@@ -1,3 +1,8 @@
+---
+name: b123d-repair-loop
+description: Closed-loop CAD repair workflow that iterates execute, validate and verify_spec against a saved valid baseline with a regression gate, so a repair that fixes one defect cannot silently break an already-correct feature.
+---
+
 # Closed-Loop Repair with a Regression Gate (b123d-repair-loop)
 
 Use this skill when you are **iterating** on a model — fixing a gate failure, a

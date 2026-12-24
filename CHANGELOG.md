@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.3.94
+
+### Fixed
+
+- `measure()` miscounted `through_openings` when two boundary loops of a face
+  touch at a point, for example a slot tangent to a tube wall. It returned `null`
+  for one such face and a wrong number for two (#521).
+- An `execute()` call stopped by the parent-side timeout was reported as
+  `fillet_fail` with advice to use a smaller fillet, whatever the code did. It is
+  now `timeout`, and the "Execution timed out" hint is shown.
+
+## v0.3.93
+
+### Added
+
+- Support for build123d 0.15 and its `nanocct` bindings, alongside `OCP` for 0.14
+  and earlier (#518). The published requirement stays `build123d<0.14` until
+  `bd_warehouse` releases a version that allows newer ones; CI tests 0.15 today.
+  On 0.15, `execute()` code imports from `nanocct.` rather than `OCP.`.
+
+### Fixed
+
+- `render_view` returned a blank PNG for an imported STL, and its SVG and DXF
+  output crashed the worker. PNG now renders the mesh; SVG and DXF report that
+  mesh geometry cannot be projected.
+- **Sandbox:** blocked OCP modules were reachable by attribute, for example
+  `from OCP import OSD`. Imports now return a view holding only allowed modules.
+
 ## v0.3.92
 
 ### Added
@@ -124,6 +152,17 @@
   look for a machine part should be the grey of the metal, so the table entry is now exactly
   `R == G == B`. `DEFAULT_LOOK["color_hex"]` is derived from the table instead of repeating it,
   and the live viewer's fallback reads the same tuple, so there is one steel colour to change.
+- **`install_skill` adopts the Agent Skills spec (#507, #508).** Source
+  `SKILL.md` files now carry YAML frontmatter (`name` matching the skill
+  directory + `description`), and a new `dot-agents` target installs them into
+  `.agents/skills/<skill-dir>/SKILL.md` for progressive disclosure across
+  harnesses (Codex CLI, Antigravity, OpenCode, Cursor, GitHub Copilot, Cline).
+  `claude` remains the default target (`.claude/skills/<skill-dir>/SKILL.md`),
+  and the `agents-md`, `cursor`, and `windsurf` targets have been retired with
+  a message pointing to `dot-agents` and reminding agents to clean up old
+  `<!-- b123d-...:start/end -->` sections in `AGENTS.md` / `.windsurfrules`.
+  The `build123d://skill/*` resources strip frontmatter from their output, and
+  the CLI `install-skill` `--skill` default is aligned with `modeling`.
 
 - Replace direct quiddity recognition with specify-core 0.1.16, supporting
   Python 3.11–3.14. STEP bytes load in memory; cached loaded parts recognise

@@ -1,3 +1,8 @@
+---
+name: b123d-dfm-molding
+description: Design-for-injection-molding workflow — draft angle, wall thickness and undercuts design rules, then check a build123d shape with dfm_check(process='molding').
+---
+
 # Design and Check Injection-Molded Parts (b123d-dfm-molding)
 
 Use this skill when a part will be **injection molded** and you want it designed

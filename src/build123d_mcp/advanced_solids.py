@@ -3,7 +3,7 @@
 import math
 
 from build123d import Axis, Edge, Face, Plane, Pos, Solid, Wire
-from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+from build123d_mcp.occt.BRepOffsetAPI import BRepOffsetAPI_ThruSections
 
 from build123d_mcp.geometry_helpers import _gear_flank_points
 

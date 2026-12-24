@@ -1,3 +1,8 @@
+---
+name: b123d-dfm-printing
+description: Design-for-3D-printing workflow — per-technology design rules for FDM, SLA and SLS, then check a build123d shape with dfm_check(process='printing').
+---
+
 # Design and Check 3D-Printed Parts (b123d-dfm-printing)
 
 Use this skill when a part will be **3D printed** and you want it designed to

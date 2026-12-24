@@ -41,8 +41,8 @@ class GeometryError(RuntimeError):
 def _wrapped(shape: Any, expected: Any = None) -> Any:
     """The native TopoDS object of a non-empty build123d shape."""
     from build123d import Shape
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp_Explorer
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     if not isinstance(shape, expected or Shape):
         raise TypeError(f"expected {(expected or Shape).__name__}, got {type(shape).__name__}")
@@ -63,7 +63,7 @@ def _wrapped(shape: Any, expected: Any = None) -> Any:
 
 
 def _copy(shape: Any) -> Any:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     copier = BRepBuilderAPI_Copy(shape, True, False)
     if not copier.IsDone() or copier.Shape().IsNull():
@@ -89,8 +89,8 @@ def _items(collection: Any) -> list:
 
 
 def _properties(shape: Any) -> Any:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, props, False, False, False)
@@ -125,8 +125,8 @@ def is_sound(shape: Any) -> bool:
     :func:`self_intersections`'s.
     """
     from build123d import Shape
-    from OCP.BOPAlgo import BOPAlgo_CheckStatus
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from build123d_mcp.occt.BOPAlgo import BOPAlgo_CheckStatus
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Check
 
     if not isinstance(shape, Shape):
         raise TypeError(f"expected Shape, got {type(shape).__name__}")
@@ -160,14 +160,14 @@ def _probed_statuses(entity: Any) -> list:
     answer one question each, naming the faults they can. Edges and vertices
     have no such checker — their owning shell/face reports the fault.
     """
-    from OCP.BRepCheck import (
+    from build123d_mcp.occt.BRepCheck import (
         BRepCheck_Face,
         BRepCheck_NoError,
         BRepCheck_Shell,
         BRepCheck_UnorientableShape,
     )
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL
-    from OCP.TopoDS import TopoDS
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE, TopAbs_SHELL
+    from build123d_mcp.occt.TopoDS import TopoDS
 
     kind = entity.ShapeType()
     statuses: list = []
@@ -195,15 +195,15 @@ def topology_errors(shape: Any) -> list[dict]:
     sub-shapes. Open shells and reversed solids can have valid topology; closure,
     signed volume and self-intersection are separate questions.
     """
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.TopExp import TopExp
+    from build123d_mcp._ocp_compat import IndexedMapOfShape
+    from build123d_mcp.occt.BRepCheck import BRepCheck_Analyzer
+    from build123d_mcp.occt.TopExp import TopExp
 
     private = _copy(_wrapped(shape))
     analyzer = BRepCheck_Analyzer(private)
     if analyzer.IsValid():
         return []
-    entities = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    entities = IndexedMapOfShape()
     TopExp.MapShapes_s(private, entities)
     issues: list[dict] = []
     try:
@@ -230,8 +230,8 @@ def self_intersections(shape: Any) -> list[dict]:
     Codes are OCCT's ``BOPAlgo_SelfIntersect``; affected entities are owned
     copies. An inconclusive/failed check raises :class:`GeometryError`.
     """
-    from OCP.BOPAlgo import BOPAlgo_CheckStatus
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from build123d_mcp.occt.BOPAlgo import BOPAlgo_CheckStatus
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Check
 
     private = _copy(_wrapped(shape))
     try:
@@ -263,8 +263,8 @@ def self_intersections(shape: Any) -> list[dict]:
 
 def _distance_members(shape: Any) -> list:
     """Unpack containers without turning solid interiors into boundaries."""
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID
-    from OCP.TopoDS import TopoDS_Iterator
+    from build123d_mcp.occt.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID
+    from build123d_mcp.occt.TopoDS import TopoDS_Iterator
 
     members, pending = [], [shape]
     while pending:
@@ -287,7 +287,7 @@ def closest_points(a: Any, b: Any) -> dict:
     ``{"distance", "point_a", "point_b"}``.
     """
     from build123d import Vector
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from build123d_mcp.occt.BRepExtrema import BRepExtrema_DistShapeShape
 
     def measure(left: Any, right: Any) -> dict:
         query = BRepExtrema_DistShapeShape(left, right)
@@ -309,8 +309,8 @@ def closest_points(a: Any, b: Any) -> dict:
         if len(left_members) == len(right_members) == 1:
             return measure(left_members[0], right_members[0])
 
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
+        from build123d_mcp.occt.Bnd import Bnd_Box
+        from build123d_mcp.occt.BRepBndLib import BRepBndLib
 
         def bounds(shape: Any) -> Any:
             box = Bnd_Box()
@@ -343,8 +343,8 @@ def _solids(shape: Any) -> list:
     """A Solid's native solid, or a Compound's solids, each with the compound's
     placement; ``TypeError`` for anything else or an empty compound."""
     from build123d import Compound, Solid
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from build123d_mcp.occt.TopAbs import TopAbs_SOLID
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     if isinstance(shape, Solid):
         return [_wrapped(shape, Solid)]
@@ -360,10 +360,10 @@ def _solids(shape: Any) -> list:
 
 
 def _overlap(left: Any, right: Any) -> float:
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    from build123d_mcp.occt.Bnd import Bnd_Box
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Common
+    from build123d_mcp.occt.BRepBndLib import BRepBndLib
+    from build123d_mcp.occt.BRepCheck import BRepCheck_Analyzer
 
     try:
         if _properties(left).Mass() <= 0 or _properties(right).Mass() <= 0:
@@ -434,7 +434,7 @@ def diagnose(shape: Any) -> dict:
     ``None`` where the kernel could not complete the check (an inconclusive
     result is reported as such, never as a pass).
     """
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    from build123d_mcp.occt.BRepCheck import BRepCheck_Analyzer
 
     result: dict[str, Any] = {
         "brep_valid": None,
@@ -469,11 +469,11 @@ def diagnose(shape: Any) -> dict:
 
 def _count_free_edges(shape: Any) -> int:
     """Edges incident to exactly one face (open/boundary edges)."""
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from build123d_mcp._ocp_compat import IndexedDataMapOfShapeListOfShape
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp
 
-    mapping: Any = TopTools_IndexedDataMapOfShapeListOfShape()
+    mapping: Any = IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(_wrapped(shape), TopAbs_EDGE, TopAbs_FACE, mapping)
     count = 0
     for i in range(1, mapping.Extent() + 1):

@@ -81,7 +81,7 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 |------|------|
 | `workflow_hints` | 返回“该用哪个工具、怎么串起来”的用法指引；会话开始或方向不明时调用 |
 | `list_helpers` | 列出注入 `execute()` 命名空间的 helper 及签名（分析原语、几何生成/布尔合规、面选择与编辑、绘图）。只读、进程内计算，worker 挂了也能回答；这些都不是 build123d 成员，`from build123d import <name>` 必定失败 |
-| `install_skill` | 把某条 b123d 工作流技能复制到当前项目，并按 `target` 写出对应配置：`claude`（默认，`.claude/skills/…/SKILL.md`）、`agents-md`、`cursor`、`windsurf`。`skill` 可选 modeling（默认）/edit/repair/repair-loop/positioning/project-layout/dfm-printing/dfm-cnc/dfm-sheet/dfm-molding/drawing（drawing 已 DEPRECATED，#465）；`force=True` 覆盖已有安装 |
+| `install_skill` | 把某条 b123d 工作流技能复制到当前项目，并按 `target` 写出对应配置：`claude`（默认，`.claude/skills/…/SKILL.md`）、`dot-agents`（`.agents/skills/…/SKILL.md`）。`agents-md`、`cursor`、`windsurf` 已废弃，改用 `dot-agents`。`skill` 可选 modeling（默认）/edit/repair/repair-loop/positioning/project-layout/dfm-printing/dfm-cnc/dfm-sheet/dfm-molding/drawing（drawing 已 DEPRECATED，#465）；`force=True` 覆盖已有安装 |
 
 ## 2. 3D 建模能力
 
