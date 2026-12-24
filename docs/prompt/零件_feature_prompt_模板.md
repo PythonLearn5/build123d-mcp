@@ -159,9 +159,10 @@
 导出路径必须落在 `BUILD123D_ALLOWED_ROOTS` 目录内（当前为
 `d:/GITHUB_3d/build123d-mcp`），否则会被拒绝。
 
-标准件说明：{{若使用 bd_warehouse 标准件，在此列出分类与型号；否则写"本零件不使用
-bd_warehouse 标准件"。若使用服务器注入的几何 helper（如 `spur_gear`）或专项校验
-工具（如 `find_teeth()`），在此说明——二者均非 bd_warehouse}}。
+标准件说明：{{若从自定义零件库取件（`search_library` 命中后 `load_part`），在此列出条目名与
+所用参数；若使用 bd_warehouse 标准件，在此列出分类与型号；两者都不用则写"本零件不使用
+标准件"。若使用服务器注入的几何 helper（如 `spur_gear`）或专项校验工具（如 `find_teeth()`），
+在此说明——二者既非零件库条目也非 bd_warehouse}}。
 
 会话模型：所有 `execute()` 共享同一 Python 命名空间，变量跨调用保留；
 `reset` 会清空全部状态（含快照）。

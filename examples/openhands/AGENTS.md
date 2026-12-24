@@ -11,7 +11,9 @@ session, not a code generator. Millimetres and degrees unless stated otherwise.
    first. Unresolved items freeze their own dependents, not the whole part.
 1. **Geometry only through MCP tools.** Never model by writing a standalone Python script
    and running it in the shell; never re-implement build123d with trimesh / numpy /
-   cadquery. Use `execute` / `execute_file`.
+   cadquery. Use `execute` / `execute_file`. This forbids the *shell run*, not the file:
+   when the user asks for a standalone script or a STEP deliverable, write the plain
+   build123d `.py` as the deliverable and still prove the geometry through `execute`.
 2. **Start a model with `reset()`**, then every `execute` payload begins with
    `from build123d import *`, and the final shape is bound to `result`. Never import
    `build123d_mcp` inside `execute()`.
@@ -41,12 +43,24 @@ session, not a code generator. Millimetres and degrees unless stated otherwise.
    `BUILD123D_ALLOWED_ROOTS`; an export path outside it fails. Put artefacts under the
    workspace, and name preview files distinctly from formal ones.
 
+## Standard and repeated parts — check the library first
+
+For a bearing, fastener, shaft, seal, bracket or anything this project already models, call
+`search_library("keyword")` **before** reaching for `bd_warehouse` or hand-building, then
+`load_part("name", '{"param": value}')` on a hit — no second lookup. A hit carries the
+project's own conventions and wins over an equivalent catalogue class. Keywords match
+case-insensitive substrings over name + description + category + tags, so Chinese terms such
+as 轴承 / 深沟球轴承 work when the library tags them. Both tools exist only when the server
+runs with `--library`; if they are missing from `tools/list`, skip straight to `bd_warehouse`,
+and hand-build from primitives if that misses too.
+
 ## MCP resources are not reachable from here
 
 OpenHands consumes MCP **tools only** — `resources/list` and `prompts/list` are never
 called, so `build123d://quickref`, `://selectors`, `://bd_warehouse` and `://drafting`
-will not arrive. Get the equivalent from `list_helpers()`, from the loaded skill bodies,
-or by asking. Do not spend turns trying to fetch a resource URI.
+will not arrive. Get the equivalent from `workflow_hints()` and `list_helpers()` — both are
+tools, so they do arrive — from the loaded skill bodies, or by asking. Do not spend turns
+trying to fetch a resource URI.
 
 ## Load a skill for any long procedure
 

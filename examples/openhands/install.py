@@ -61,8 +61,10 @@ SKILLS: dict[str, dict[str, object]] = {
         ),
         # Deliberately excludes generic drawing words so a single "model this from the
         # drawing" prompt does not pay for both b123d-modeling and b123d-feature-spec.
+        # 轴承 / 标准件 are here because a standard-part prompt is a modelling request, and
+        # the skill body is where the search_library -> bd_warehouse routing order lives.
         "triggers": [
-            "建模", "三维", "齿轮", "装配体", "CAD", "build123d",
+            "建模", "三维", "齿轮", "装配体", "CAD", "build123d", "轴承", "标准件",
             "model this", "build this part", "extrude", "revolve", "STEP", "assembly",
         ],
     },
@@ -325,12 +327,17 @@ def main() -> int:
         "\nNext, in Agent Canvas open Customize > MCP Servers > Add custom server:\n"
         "  STDIO   Name=build123d-mcp\n"
         "          Command=<fork>/.venv/Scripts/build123d-mcp.exe\n"
-        "          Command Arguments (one per line): --specialist-tools\n"
+        "          Command Arguments (one per line): --specialist-tools --library D:/parts\n"
+        "          (`--library` and its path each take their own line; drop both if there\n"
+        "          is no part library)\n"
         "          Environment: BUILD123D_ALLOWED_ROOTS=<a root that contains your workspace>\n"
         "  SHTTP   URL=http://127.0.0.1:8797/mcp  Authentication=None  Timeout>=120\n"
         "          (keeps one CAD session across restarts; start it first)\n"
         "\nKeep the server flags and the installed skill set in step: a skill that names\n"
         "check_model / dfm_check / export_drawing is only useful with --specialist-tools.\n"
+        "--library PATH is what registers search_library / load_part; without it the\n"
+        "part-library routing in AGENTS.md and b123d-modeling has nothing to call, and\n"
+        "standard parts fall straight through to bd_warehouse or hand-built primitives.\n"
         "\nThen create a NEW conversation: MCP servers and the skill catalog are read at\n"
         "start, not applied to a running one."
     )
