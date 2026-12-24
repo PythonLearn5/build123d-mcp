@@ -75,10 +75,13 @@ build123d-mcp/
 │   │       ├── countersink.py  # 沉孔识别
 │   │       └── __init__.py
 │   ├── skills/                 # 工作流技能（安装到 AI 应用）
+│   │   ├── AGENTS.md           # 常驻引导（install_skill 的 agents-md）
 │   │   ├── b123d-modeling/     # 3D 建模工作流
+│   │   ├── b123d-feature-spec/ # 先出特征清单再建模（含 references/ 与 assets/）
 │   │   ├── b123d-edit/         # 模型编辑工作流
 │   │   ├── b123d-repair/       # 模型修复工作流
-│   │   └── b123d-drawing/      # 工程绘图工作流
+│   │   ├── b123d-dfm-*/        # 工艺规则（printing/cnc/sheet/molding）
+│   │   └── b123d-drawing/      # 工程绘图工作流（已 DEPRECATED，#465）
 │   └── _gate_subprocess.py     # 导出门子进程
 │       _design_audit_subprocess.py # 设计审计子进程
 │       _locate_subprocess.py   # 缺陷定位子进程
@@ -88,7 +91,8 @@ build123d-mcp/
 ├── tests/                      # 测试套件（76 个文件）
 ├── examples/                   # 示例
 │   ├── live_viewer_client.py   # Live Viewer 最小客户端
-│   └── live_viewer_pyvista.py  # PyVista 图形查看器
+│   ├── live_viewer_pyvista.py  # PyVista 图形查看器
+│   └── openhands/verify.py     # 校验 --target openhands 装出来的工作区
 ├── docs/                       # 文档（含 llms.md 面向 LLM 的完整工具参考）
 ├── scripts/                    # 脚本
 ├── .mcp.json                   # MCP 服务器配置（Claude Code 等）
@@ -211,15 +215,33 @@ uv run pytest
 
 ## 工作流技能
 
-`src/build123d_mcp/skills/` 下有 4 个工作流技能，通过 `install_skill` 工具安装到
-AI 应用项目中，指导 AI 助手按正确流程使用 CAD 工具：
+`src/build123d_mcp/skills/` 下有 12 个工作流技能，通过 `install_skill` 工具（或
+`build123d-mcp install-skill` 子命令）安装到 AI 应用项目中，指导 AI 助手按正确流程
+使用 CAD 工具。技能按 tier 分组，只有 `always` 默认安装：
 
-| 技能 | 安装目标 | 用途 |
-|------|---------|------|
-| b123d-modeling | 建模 | 从描述/图纸/规格/STEP 文件构建 3D 零件 |
-| b123d-edit | 编辑 | 修改现有模型（改尺寸、加孔、适配配合件） |
-| b123d-repair | 修复 | 修复无效实体（水密性、流形、BRepCheck） |
-| b123d-drawing | 绘图 | 创建 2D 工程绘图（SVG + DXF） |
+| 技能 | tier | 用途 |
+|------|------|------|
+| b123d-feature-spec | always | 绘图/规格输入时先产出编号特征清单再建模 |
+| b123d-modeling | always | 从描述/图纸/规格/STEP 文件构建 3D 零件 |
+| b123d-edit | always | 修改现有模型（改尺寸、加孔、适配配合件） |
+| b123d-repair | always | 修复无效实体（水密性、流形、BRepCheck） |
+| b123d-repair-loop | specialist | 带回归门的闭环修复（`check_model`） |
+| b123d-positioning | specialist | 放置/对齐/配合与数值装配校验 |
+| b123d-project-layout | specialist | 可复现的项目结构与 `execute_file()` |
+| b123d-dfm-printing / -cnc / -sheet / -molding | specialist | 各工艺设计规则 + `dfm_check()` |
+| b123d-drawing | deprecated | 2D 工程绘图（SVG + DXF），迁往 draftwright（#465） |
+
+`specialist` 需要 `with_specialist=True`（CLI `--with-specialist`），`deprecated`
+需要 `include_deprecated=True`（CLI `--include-deprecated`），与服务器的
+`--specialist-tools` 工具面保持一致。`skill="all"` 一次装齐当前 tier 集合并写出
+常驻的 `AGENTS.md`；`skill="agents-md"` 只写 `AGENTS.md`。
+
+`target` 决定落盘位置和文件形状：`claude` 写 `.claude/skills/`，`dot-agents` 和
+`openhands` 都写 `.agents/skills/`（OpenHands 只读这个位置），区别在于只有
+`openhands` 会给 SKILL.md 注入 `triggers:` 并补 `references/` 指针块——OpenHands
+不会列出没有 triggers 的技能。因此给 OpenHands / Agent Canvas 装整套技能时用
+`--target openhands --skill all`，再跑
+[examples/openhands/verify.py](../examples/openhands/verify.py) 自检。
 
 ## 配置文件
 

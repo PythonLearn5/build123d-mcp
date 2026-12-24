@@ -314,14 +314,33 @@ workflow you need:
 install_skill(skill="modeling")
 install_skill(skill="edit")
 install_skill(skill="repair")
+install_skill(target="openhands", skill="all")
 ```
 
 By default, `install_skill` uses `target="claude"` and installs to
-`.claude/skills/<skill>/SKILL.md` for Claude Code. For other harnesses (Codex
-CLI, Antigravity, OpenCode, Cursor, GitHub Copilot, and Cline), pass
-`target="dot-agents"` to install to `.agents/skills/<skill>/SKILL.md`.
+`.claude/skills/<skill>/SKILL.md` for Claude Code. For harnesses that read the
+shared location (Codex CLI, Antigravity, OpenCode, Cursor, GitHub Copilot, Cline),
+pass `target="dot-agents"` to install to `.agents/skills/<skill>/SKILL.md`.
+`target="openhands"` writes into the same `.agents/skills/` tree but produces the
+OpenHands-shaped copy described below, so use it for OpenHands / Agent Canvas.
 Use `skill="modeling"` for 3D parts, `skill="edit"` for modifying existing models,
 and `skill="repair"` when a solid fails validation.
+
+`skill="all"` installs the whole set in one call and additionally writes the
+always-on `AGENTS.md`; `skill="agents-md"` writes only that file. The set is tier
+gated to match the server flags: the skills that describe `check_model`,
+`dfm_check`, `inspect_interference`, `export_drawing`, and
+`overlay_section_loops` are skipped unless you pass `with_specialist=True`
+(start the server with `--specialist-tools` first), and the deprecated drawing
+skill needs `include_deprecated=True`.
+
+Only the `openhands` target rewrites `SKILL.md`: it adds a `triggers:` line to the
+frontmatter and an explicit pointer block for bundled `references/` / `assets/` files
+the body does not mention. OpenHands lists a skill and auto-injects it only when a
+trigger matches, so without this step the files sit on disk unread; other harnesses
+never asked for that key, so `dot-agents` keeps producing the plain copy.
+[examples/openhands/verify.py](examples/openhands/verify.py) checks a workspace
+for exactly that.
 
 You can also paste [default_prompt.md](default_prompt.md) into your AI app as a
 system prompt.

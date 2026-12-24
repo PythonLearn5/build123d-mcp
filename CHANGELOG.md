@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.3.95
+
+### Added
+
+- **`install_skill` is the only installer, and it gained a `target="openhands"`.**
+  A byte copy of `SKILL.md` is invisible to OpenHands / Agent Canvas: a skill without
+  a `triggers:` key is not listed, and an untriggered skill is never injected. The
+  `openhands` target writes the same `.agents/skills/**` tree as `dot-agents` but
+  splices a `triggers:` line into each frontmatter and adds an explicit pointer block
+  for any bundled reference the body never names, so the copy is not a dead file.
+  `dot-agents` and `claude` keep producing exactly what they produced before — the
+  trigger list is a guess about one harness, and other agents should not receive a
+  frontmatter key their loader has to interpret. Bundled `references/` / `assets/`
+  are now copied for every target, since a body that names those paths is useless
+  without them.
+- **`skill="all"`** installs the tier-gated set plus the always-on `AGENTS.md` in
+  one call; **`skill="agents-md"`** writes only `AGENTS.md`. `with_specialist` /
+  `include_deprecated` gate the tiers that describe `--specialist-tools` tools and
+  the retired drawing skill, mirroring the server flags; the CLI exposes the same
+  three as `--with-specialist` / `--include-deprecated` / `--no-agents-md`.
+- **`b123d-feature-spec` skill and the `AGENTS.md` guidance** moved from
+  `examples/openhands/` into the package (`src/build123d_mcp/skills/`), so they
+  ship in the wheel and install like every other skill. `examples/openhands/`
+  keeps `verify.py`, which checks a workspace for the frontmatter, trigger-collision
+  and dangling-reference conditions the installer is now responsible for.
+- **`build123d://skill/feature-spec` resource**, which was missing while the skill
+  was installable. Every entry in the skill table now has a matching resource.
+
+### Removed
+
+- `examples/openhands/install.py` — its capability set is in `install_skill`, and
+  the two wrote the same `.agents/skills/**` paths from different sources, so
+  running either overwrote the other's work.
+
 ## v0.3.94
 
 ### Fixed

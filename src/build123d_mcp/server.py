@@ -1620,6 +1620,18 @@ def build123d_modeling_skill() -> str:
 
 
 @mcp.resource(
+    "build123d://skill/feature-spec",
+    mime_type="text/plain",
+    description="The b123d-feature-spec workflow skill: turn a technical drawing into a numbered feature ledger (what each feature is, what it depends on, controlling dimensions, per-feature acceptance evidence) before modelling, then verify against it. Install with install_skill for the bundled references/ and assets/ the ledger tables live in.",
+)
+def build123d_feature_spec_skill() -> str:
+    """b123d-feature-spec workflow skill."""
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
+
+    return _strip_frontmatter(_load_raw("feature-spec"))
+
+
+@mcp.resource(
     "build123d://skill/edit",
     mime_type="text/plain",
     description="The b123d-edit workflow skill: modify existing build123d source code explicitly, then verify geometry deltas, fit, validity, and export-gate results with build123d-mcp.",
@@ -1728,13 +1740,22 @@ def build123d_dfm_molding_skill() -> str:
 
 
 @mcp.tool(annotations=_MUTATING)
-def install_skill(target: str = "claude", force: bool = False, skill: str = "modeling") -> str:
+def install_skill(
+    target: str = "claude",
+    force: bool = False,
+    skill: str = "modeling",
+    with_specialist: bool = False,
+    include_deprecated: bool = False,
+    with_agents_md: bool = True,
+) -> str:
     """Copy a b123d workflow skill into the current project.
 
-    Writes an Agent Skills spec-compliant SKILL.md (with YAML frontmatter)
-    so the step-by-step workflow is discoverable in future sessions.
+    Writes an Agent Skills spec-compliant SKILL.md (with YAML frontmatter) plus
+    that skill's bundled references/ and assets/, so the step-by-step workflow is
+    discoverable in future sessions.
 
     skill: which workflow to install (default "modeling")
+      - feature-spec → drawing → numbered feature ledger before building (spec gate)
       - drawing   → DEPRECATED; still installs, but drawing generation has moved to
                     draftwright, which publishes its own skill (#465)
       - modeling  → build 3D parts/assemblies (incl. from technical drawings)
@@ -1744,15 +1765,36 @@ def install_skill(target: str = "claude", force: bool = False, skill: str = "mod
       - positioning → place, align and mate parts; numeric fit checks
       - project-layout → reproducible project structure and execute_file()
       - dfm-printing / dfm-cnc / dfm-sheet / dfm-molding → design rules + dfm_check()
-    target: one of "claude" (default), "dot-agents"
+      - all       → the whole tier-gated bundle in one call (see the two flags below)
+      - agents-md → the always-on <project>/AGENTS.md on its own
+    target: one of "claude" (default), "dot-agents", "openhands"
       - claude     → .claude/skills/<skill-dir>/SKILL.md  (Claude Code)
       - dot-agents → .agents/skills/<skill-dir>/SKILL.md
                      (Codex CLI, Antigravity, OpenCode, Cursor, GitHub Copilot, Cline)
+      - openhands  → the same .agents/skills/<skill-dir>/SKILL.md, rewritten for
+                     OpenHands / Agent Canvas: it injects a one-line ``triggers:`` list
+                     and appends pointers for any bundled reference the body never
+                     names, because OpenHands lists a skill only when the frontmatter
+                     says so and auto-loads it only on a trigger hit. Use this target
+                     for skill="all". Other harnesses keep dot-agents, since a trigger
+                     list is a guess about one product.
     force: overwrite existing installation (default False)
+    with_specialist / include_deprecated: only for skill="all". The specialist tier
+      (repair-loop, positioning, project-layout, dfm-*) names tools that exist only
+      when the server runs with --specialist-tools, and drawing is deprecated, so
+      neither installs unless asked.
+    with_agents_md: only for skill="all"; False skips the always-on AGENTS.md.
     """
     from build123d_mcp.tools.install_skill import install_skill as _install
 
-    return _install(target=target, force=force, skill=skill)
+    return _install(
+        target=target,
+        force=force,
+        skill=skill,
+        with_specialist=with_specialist,
+        include_deprecated=include_deprecated,
+        with_agents_md=with_agents_md,
+    )
 
 
 @mcp.prompt(
