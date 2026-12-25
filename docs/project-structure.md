@@ -75,7 +75,6 @@ build123d-mcp/
 │   │       ├── countersink.py  # 沉孔识别
 │   │       └── __init__.py
 │   ├── skills/                 # 工作流技能（安装到 AI 应用）
-│   │   ├── b123d-rules/        # 常驻硬规则（原 AGENTS.md，spec gate / MCP-only 几何）
 │   │   ├── b123d-modeling/     # 3D 建模工作流（含 references/）
 │   │   ├── b123d-edit/         # 模型编辑工作流
 │   │   ├── b123d-repair/       # 模型修复工作流
@@ -214,13 +213,12 @@ uv run pytest
 
 ## 工作流技能
 
-`src/build123d_mcp/skills/` 下有 12 个工作流技能，通过 `install_skill` 工具（或
+`src/build123d_mcp/skills/` 下有 11 个工作流技能，通过 `install_skill` 工具（或
 `build123d-mcp install-skill` 子命令）安装到 AI 应用项目中，指导 AI 助手按正确流程
 使用 CAD 工具。技能按 tier 分组，只有 `always` 默认安装：
 
 | 技能 | tier | 用途 |
 |------|------|------|
-| b123d-rules | always | 常驻硬规则：spec gate、几何只经 MCP、验证先于渲染、导出顺序 |
 | b123d-modeling | always | 从描述/图纸/规格/STEP 文件构建 3D 零件 |
 | b123d-edit | always | 修改现有模型（改尺寸、加孔、适配配合件） |
 | b123d-repair | always | 修复无效实体（水密性、流形、BRepCheck） |
@@ -233,8 +231,8 @@ uv run pytest
 `specialist` 需要 `with_specialist=True`（CLI `--with-specialist`），`deprecated`
 需要 `include_deprecated=True`（CLI `--include-deprecated`），与服务器的
 `--specialist-tools` 工具面保持一致。`skill="all"` 一次装齐当前 tier 集合。原先写在工作区
-根的常驻 `AGENTS.md` 已由 `b123d-rules` 技能取代，`skill="agents-md"` 与
-CLI 的 `--no-agents-md` 一并移除。
+根的常驻 `AGENTS.md` 与后来的 `b123d-rules` 技能均已删除，硬规则改由 agent 的系统提示词
+承载；`skill="agents-md"` 与 CLI 的 `--no-agents-md` 一并移除。
 
 `target` 决定落盘位置和文件形状：`claude` 写 `.claude/skills/`，`dot-agents` 和
 `openhands` 都写 `.agents/skills/`（OpenHands 只读这个位置），区别在于只有

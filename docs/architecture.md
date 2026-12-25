@@ -162,7 +162,7 @@ execute() 建一步  →  measure()/render_view() 验证  →  validate() 门禁
 | [tools/](../src/build123d_mcp/tools) | 工具实现 | 每工具一处理器；横切关注点：`_bounded.py`（大形体隔离）、`_budget.py`（预算常量）、`_marshal.py`（渲染序列化）、`_paths.py`（路径安全）、`_recognition.py`（特征识别适配）、`recognizers/` |
 | [tools/_bounded.py](../src/build123d_mcp/tools/_bounded.py) | 有界几何计算 | 面数 ≥ 800 时把 `measure`/`cross_sections`/`clearance` 等不可中断的原生分析放到**可硬杀的子进程**，避免拖死 Worker |
 | `*_subprocess.py` | 隔离子进程 | `_gate_subprocess`（导出门禁）、`_shape_op_subprocess`、`_tessellate_subprocess`、`_vtk_render_subprocess_worker`、`_design_audit_subprocess`、`_locate_subprocess` |
-| [skills/](../src/build123d_mcp/skills) | 工作流技能 | 12 个技能（含常驻硬规则 `b123d-rules`），经 `install_skill()` 安装到 AI 应用项目；技能的 `references/`、`assets/` 随包一起复制 |
+| [skills/](../src/build123d_mcp/skills) | 工作流技能 | 11 个技能，经 `install_skill()` 安装到 AI 应用项目；技能的 `references/`、`assets/` 随包一起复制。常驻硬规则（原 `b123d-rules`）已删除，改由系统提示词承载 |
 
 ---
 
@@ -239,7 +239,7 @@ execute() 建一步  →  measure()/render_view() 验证  →  validate() 门禁
 | 类型 | 数量 | 说明 |
 |---|---:|---|
 | **工具** | 50（+2 实验性） | 执行/渲染/测量/验证/特征/分析/导入导出/绘图/诊断/会话。实验性 `verify_spec`/`suggest_spec` 需 `--experimental` |
-| **资源** | 11 | `build123d://quickref`、选择器/绘图/演示手册、`session/state`、`bd_warehouse`，以及 4 个 `build123d://skill/*` 工作流技能 |
+| **资源** | 18 | `build123d://quickref`、选择器/绘图/演示手册、`session/state`、`bd_warehouse`，以及 11 个 `build123d://skill/*` 工作流技能 |
 | **Prompt** | 1 | `start-cad-session` |
 
 工具按功能分组（详见 [capabilities.md](capabilities.md)）：执行、渲染、测量、验证、

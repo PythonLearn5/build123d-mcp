@@ -233,7 +233,7 @@ http://127.0.0.1:8796/mcp
 
 连上之后还要把**技能**装进 agent 的工作区，否则它不知道该怎么用这台服务：
 见 [README_install_skills.md](README_install_skills.md)（含 OpenHands / Claude / Cursor 的
-target 差异与 `b123d-rules` 常驻硬规则）。
+target 差异；常驻硬规则改由系统提示词承载）。
 
 ---
 

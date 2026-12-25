@@ -293,10 +293,91 @@ pip install build123d-drafting-helpers
 | `build123d://bd_warehouse` | 预置参数化零件目录：bearings 轴承、fasteners 紧固件、gears 齿轮、pipes 管路、sprockets 链轮、threads 螺纹——外加尺寸字符串格式与孔操作。使用它之前先查 `search_library`（用户自己的零件库）。 |
 
 本服务器还把每个自带技能同时暴露为只读资源，内容与已安装的 Agent Skills 一致：
-`build123d://skill/rules`（始终生效的硬规则）、`/modeling`、`/edit`、`/repair`、`/repair-loop`、
+`build123d://skill/modeling`、`/edit`、`/repair`、`/repair-loop`、
 `/positioning`、`/project-layout`、`/dfm-printing`、`/dfm-cnc`、`/dfm-sheet`、`/dfm-molding`。
 服务器另外提供一个名为 `start-cad-session` 的 MCP prompt，用于给新会话一次性铺好任务与工作流提醒。
 
 ## 单位
 
 除非另有说明，build123d 默认使用毫米。
+
+## 提示词规范
+
+同类不等于同形。逐个对照视图和剖面：轮廓边、圆角半径、端部过渡或深度有差异，就分别编号、定义 `profile` 并验收；不能仅凭外观相似复制或镜像。
+用缩进表示**空间归属**，用 `依赖` 表示**生成先后**，两者不可互代。按编号执行，先父后子；根特征以全件基准定位。例如：
+
+```text
+F01 基体
+  F02 盲腔（依赖 F01；从基体顶面向内切）
+    F03 腔底盲孔（依赖 F02；孔口在腔底，与腔同轴，不贯穿基体外底面）
+```
+--单特征步骤（每个编号复制一次）--
+
+**{{F编号}} · {{特征名}} · {{建立基体 / 加料 / 去料 / 修饰}}**
+
+- **定位**：从 `{{父特征的面/轴或全件基准}}` 按 `{{图示偏移、角度或相切关系}}` 定位，沿 `{{方向}}` 至 `{{终止面或深度}}`。逐个说明位置依据；同径、共圆或数量相同均不代表均布，只有图纸明确标注或尺寸链能证明等距、等角时才用阵列。
+- **参数**：写成可执行的 `profile = [...]`，不列尺寸表。开头注明每项含义和单位，如 `(r_mm, z_mm)` 或 `(x_mm, y_mm)`。关键尺寸用带特征前缀的命名变量；位置从父基准推导，不重抄绝对坐标。
+- **构造**：`{{从 profile 生成本特征的操作}}`。只生成这一个特征；更新累计模型 `result`，同时保留子步骤要引用的命名基准。
+- **验收**：从实体测量 `{{区分本特征的尺寸}}`，并对照近邻 `{{特征编号}}` 核验 `{{有方向的中心偏移、夹角或边间净距}}`。记录图纸期望值、实测值、允许偏差及须保留的区域；无近邻时对基准核验，近邻尚未生成时待其完成后补验。
+
+**填写示例：F03 腔底盲孔**（仅示范格式，替换为实际特征）。假设 F01 外底面为 `z=0`；F02 已留下 `pocket_floor_z`、`pocket_cx`、`pocket_cy` 和累计 `result`。孔口位于腔底中心，沿全件 −Z 切入，保留至少 2 mm 底厚：
+
+```python
+f03_diameter = 6.0  # mm，图纸值
+f03_depth = 4.0     # mm，自 F02 腔底量起
+f03_floor_z = pocket_floor_z - f03_depth
+assert f03_floor_z >= 2.0
+# (半径 mm, 相对孔口的轴向坐标 mm)，闭合后绕局部 Z 轴回转
+profile = [(0, 0), (f03_diameter/2, 0), (f03_diameter/2, -f03_depth), (0, -f03_depth)]
+section = Face(Wire.make_polygon([(r, 0, z) for r, z in profile]))
+cutter = Solid.revolve(section, 360, Axis.Z)
+result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
+```
+
+本例验收：从轴向剖面核对 F03 孔轴相对 F02 腔轴的偏移为 0、孔深为 4 mm、剩余底厚不少于 2 mm。体积减少约 `113.10 mm³` 只能佐证去料量，不能证明孔位正确。
+
+## 参数台账规范
+
+`<图号>_参数.json` 是分步提示词的参数视图：按编号找到一个特征，读 `parameters` 即得该特征自己的参数，读 `children` 即得其子特征。使用标准 JSON（UTF-8、无注释、无尾逗号），不重复构造步骤或验收报告。
+
+- **组织节点**：顶层记录图号、零件名、全件基准和根特征数组 `features`。每个节点有唯一 `id`、`name`、`parameters`、`children`；编号、名称及父子关系与提示词一致。叶节点用 `children: []`。`children` 表示空间归属，`depends_on` 单独记录生成依赖；子特征引用父特征的面或轴，不复制父参数。
+- **选取参数**：只收录 build123d 构造或定位该特征实际需要的数值或空间关系。长方体列长、宽、高及定位依据；盲孔列孔径、深度、孔口位置和钻入方向。必需但未知的参数仍须列出；材质牌号、显示颜色、加工备注等非几何信息不放入 `parameters`。
+- **声明值类型**：每项必填 `type` 和 `value`。`type` 用 TypeScript 类型记法，以字符串写入 JSON：尺寸、角度、数量用 `"number"`（数量须为整数）；三维点或方向向量用 `"[number, number, number]"`；二维轮廓点列用 `"[number, number][]"`；空间关系说明用 `"string"`，须指明参照面、轴或基准及其关系。坐标及轮廓须注明坐标系和分量顺序。`value` 与声明类型一致，不把数字或数组写成字符串；仅 `lost_` 用 `null`，其 `type` 仍写预期类型。
+- **命名参数**：`parameters` 是键值对象，键用 `状态前缀_英文参数名`，参数名采用小写 `snake_case`。同一节点内，一个参数只出现一次；确认后替换前缀，不保留旧键。特征编号已在节点上，无需写入键名；例如 F03 的 `conformed_depth` 对应提示词变量 `f03_depth`。
+
+| 前缀 | 何时使用 | `type`、`value` 以外的要求 |
+|---|---|---|
+| `conformed_` | 图纸、用户约定或已确认尺寸链已确定 | `source` 指明依据；推导值注明公式及输入。 |
+| `unconformed_` | 有候选值，但依据不足 | `source` 指明候选值依据，`question` 写待确认问题，不当作定值。 |
+| `lost_` | 必需但无可用值，或图证冲突无法取值 | `question` 指出缺项或冲突，仅暂停依赖它的步骤。 |
+
+示例（数值仅示范结构，不作默认值）：
+
+```json
+{
+  "drawing_number": "EX-01",
+  "part_name": "安装块",
+  "datum": {"length_unit": "mm", "origin": "基体底面中心", "positive_z": "由底面指向顶面"},
+  "features": [{
+    "id": "F01", "name": "长方体基体", "depends_on": [],
+    "parameters": {
+      "conformed_length": {"type": "number", "value": 60, "source": "主视图"},
+      "conformed_width": {"type": "number", "value": 40, "source": "俯视图"},
+      "conformed_height": {"type": "number", "value": 20, "source": "主视图"},
+      "conformed_position": {"type": "string", "value": "基体底面中心与全件原点重合", "source": "用户约定"}
+    },
+    "children": [{
+      "id": "F02", "name": "顶面盲孔", "depends_on": ["F01"],
+      "parameters": {
+        "conformed_position": {"type": "string", "value": "孔口中心与 F01 顶面中心重合", "source": "俯视图中心线"},
+        "conformed_direction": {"type": "[number, number, number]", "value": [0, 0, -1], "frame": "全件 XYZ", "source": "A-A 剖面"},
+        "unconformed_diameter": {"type": "number", "value": 6, "source": "俯视图模糊标注", "question": "孔径是否为 6 mm？"},
+        "lost_depth": {"type": "number", "value": null, "question": "从 F01 顶面量起的孔深是多少？"}
+      },
+      "children": []
+    }]
+  }]
+}
+```
+
+示例中长度继承 `datum.length_unit`，方向向量无量纲；角度或不同单位在条目内写 `unit`。

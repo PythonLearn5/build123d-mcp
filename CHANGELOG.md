@@ -15,33 +15,34 @@
   frontmatter key their loader has to interpret. Bundled `references/` / `assets/`
   are now copied for every target, since a body that names those paths is useless
   without them.
-- **`skill="all"`** installs the tier-gated set in one call. The always-on rules ride
-  along as the `b123d-rules` skill instead of a workspace-root file: it owns its own
-  `triggers:` and is listed first, so the rule set loads ahead of any procedure skill.
+- **`skill="all"`** installs the tier-gated set in one call.
   `with_specialist` / `include_deprecated` gate the tiers that describe
   `--specialist-tools` tools and the retired drawing skill, mirroring the server flags;
   the CLI exposes the same two as `--with-specialist` / `--include-deprecated`.
-- **`b123d-rules`** moved from
-  `examples/openhands/` into the package (`src/build123d_mcp/skills/`), so it
-  ships in the wheel and installs like every other skill. `examples/openhands/`
-  keeps `verify.py`, which checks a workspace for the frontmatter, trigger-collision
-  and dangling-reference conditions the installer is now responsible for.
-- **`build123d://skill/rules` resource**, which was missing while the skill was
-  installable. Every entry in the skill table now has a matching resource.
+- **`examples/openhands/` keeps `verify.py`**, which checks a workspace for the
+  frontmatter, trigger-collision and dangling-reference conditions the installer is
+  now responsible for.
 
 ### Removed
 
+- `src/build123d_mcp/skills/b123d-rules/` and the `build123d://skill/rules` resource.
+  The always-on hard rules it carried — the spec gate, geometry only through MCP tools,
+  verify before render, the export order — belong in the agent's system prompt, where
+  they are present on every turn instead of waiting for a trigger word to load them.
+  OpenHands users put them in the custom instructions; other clients get them from the
+  server instructions. An install that predates this change leaves a
+  `b123d-rules/` directory in `.agents/skills/` that nothing updates; delete it.
 - `examples/openhands/install.py` — its capability set is in `install_skill`, and
   the two wrote the same `.agents/skills/**` paths from different sources, so
   running either overwrote the other's work.
 - `src/build123d_mcp/skills/AGENTS.md`, `install_skill(skill="agents-md")`, the
-  `with_agents_md` argument and the CLI's `--no-agents-md`. The hard rules it carried
-  now ship as the `b123d-rules` skill, so nothing writes a workspace-root file any
-  more. This trades always-on loading for trigger-gated loading: an install that
-  predates this change leaves an `AGENTS.md` behind that nothing updates — delete it.
+  `with_agents_md` argument and the CLI's `--no-agents-md`. Nothing writes a
+  workspace-root file any more; the hard rules it carried live in the system prompt.
+  An install that predates this change leaves an `AGENTS.md` behind that nothing
+  updates — delete it.
 - `src/build123d_mcp/skills/b123d-feature-spec/` and the
-  `build123d://skill/feature-spec` resource. Rule 0 of `b123d-rules` now spells the
-  spec gate out itself — one numbered row per feature, each stating what it is, what
+  `build123d://skill/feature-spec` resource. The spec gate in the system prompt spells
+  it out itself — one numbered row per feature, each stating what it is, what
   it depends on, its controlling dimensions and its acceptance evidence — so the
   drawing-driven gate stays authoritative without a second skill to load. An install
   that predates this change leaves a `b123d-feature-spec/` directory in

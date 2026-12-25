@@ -326,9 +326,9 @@ OpenHands-shaped copy described below, so use it for OpenHands / Agent Canvas.
 Use `skill="modeling"` for 3D parts, `skill="edit"` for modifying existing models,
 and `skill="repair"` when a solid fails validation.
 
-`skill="all"` installs the whole set in one call. The always-on hard rules live in
-the `rules` skill (`b123d-rules`) and travel with the bundle like any other skill; the
-former workspace-root `AGENTS.md` and `skill="agents-md"` are gone. The set is tier
+`skill="all"` installs the whole set in one call. The former workspace-root
+`AGENTS.md`, the `b123d-rules` skill and `skill="agents-md"` are gone; the hard rules
+now live in the server instructions and in each client's system prompt. The set is tier
 gated to match the server flags: the skills that describe `check_model`,
 `dfm_check`, `inspect_interference`, `export_drawing`, and
 `overlay_section_loops` are skipped unless you pass `with_specialist=True`

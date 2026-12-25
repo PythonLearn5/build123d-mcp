@@ -1596,18 +1596,6 @@ def suggest_view_layout(
 
 
 @mcp.resource(
-    "build123d://skill/rules",
-    mime_type="text/plain",
-    description="The b123d-rules skill: the always-on hard rules for driving this server — the spec gate before the first modelling execute(), geometry only through MCP tools, reset()/list_helpers() bootstrap, authoring for editability, measure()/compare() checks before render_view(), snapshot-before-risk, validate()/design_audit()/export() order, allowed-root writes, and the library-first routing. Load it ahead of any longer procedure skill.",
-)
-def build123d_rules_skill() -> str:
-    """b123d-rules always-on hard rules."""
-    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
-
-    return _strip_frontmatter(_load_raw("rules"))
-
-
-@mcp.resource(
     "build123d://skill/drawing",
     mime_type="text/plain",
     description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; importable inside execute(). The b123d-drawing engineering workflow skill: step-by-step guide for creating multi-view engineering drawings from build123d geometry (views, scale, annotation, lint, SVG/DXF/PDF export).",
@@ -1754,7 +1742,6 @@ def install_skill(
     discoverable in future sessions.
 
     skill: which workflow to install (default "modeling")
-      - rules     → the always-on hard rules (spec gate, MCP-only geometry, verify/export order)
       - drawing   → DEPRECATED; still installs, but drawing generation has moved to
                     draftwright, which publishes its own skill (#465)
       - modeling  → build 3D parts/assemblies (incl. from technical drawings)

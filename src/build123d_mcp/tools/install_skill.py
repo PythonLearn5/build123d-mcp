@@ -2,7 +2,6 @@
 
 One installer for every harness. Skills are available by name (see ``SKILLS``
 below); the default is "modeling":
-  rules          → b123d-rules      (always-on hard rules: spec gate, MCP-only geometry, verify/export order)
   drawing        → b123d-drawing  (multi-view engineering drawings from geometry; deprecated)
   modeling       → b123d-modeling (build 3D parts/assemblies via the MCP session)
   edit           → b123d-edit     (modify existing build123d code and verify deltas)
@@ -33,8 +32,7 @@ frontmatter says so and auto-loads it only on a trigger hit — a plain copy is 
 there until the model happens to think of the skill. So ``openhands`` additionally:
 
   1. injects a one-line ``triggers:`` flow list, so a drawing or repair prompt loads
-     the right skill without the model guessing (``b123d-rules`` ships its own and
-     is left alone);
+     the right skill without the model guessing;
   2. appends a pointer list for bundled references the body never mentions, so they are
      not dead weight no agent will ever read;
   3. keeps the tier story straight (see ``TIERS``).
@@ -106,21 +104,11 @@ class SkillMeta(TypedDict):
 
 
 SKILLS: dict[str, SkillMeta] = {
-    "rules": {
-        "dir": "b123d-rules",
-        "tier": "always",
-        # Empty on purpose: the rule set owns its trigger words, and
-        # rewriting them here would put the list in two places that can drift. Those words are
-        # the generic ones the procedure skills leave free (模型 / 零件 / geometry / execute …),
-        # so the hard rules are present whenever any procedure skill fires rather than
-        # competing with one for the same prompt.
-        "triggers": (),
-    },
     "modeling": {
         "dir": "b123d-modeling",
         "tier": "always",
         # Deliberately excludes generic drawing words: a "model this from the drawing"
-        # prompt is routed by the always-on spec gate in b123d-rules, so paying for a
+        # prompt is routed by the spec gate in the system prompt, so paying for a
         # second procedure skill on the same words would add nothing.
         # 轴承 / 标准件 are here because a standard-part prompt is a modelling request, and
         # the skill body is where the search_library -> bd_warehouse routing order lives.
@@ -274,8 +262,8 @@ def _format_triggers(triggers: Sequence[str]) -> str:
 def _add_triggers(text: str, dir_name: str, triggers: Sequence[str]) -> str:
     """Splice a ``triggers:`` line into the frontmatter, leaving an existing one alone.
 
-    A skill that ships its own triggers (``b123d-rules``) declares an
-    empty list here, so the authored line stays authoritative.
+    A skill that declares no triggers here is left untouched, so an authored
+    ``triggers:`` line in SKILL.md stays authoritative.
     """
     if not triggers:
         return text

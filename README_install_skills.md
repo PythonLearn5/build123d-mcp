@@ -3,9 +3,10 @@
 本文只讲 **skill 的安装**：怎么让 OpenHands 里的 agent 知道该怎么用这台 CAD 服务。
 服务本身的装、起、参数见 [README_install.md](README_install.md)。
 
-装的是 [src/build123d_mcp/skills/](src/build123d_mcp/skills/) 下的 12 个技能，其中
-`b123d-rules` 是常驻硬规则（spec gate、几何只经 MCP、验证先于渲染、导出顺序），
-取代了旧版本写在工作区根的 `AGENTS.md`。
+装的是 [src/build123d_mcp/skills/](src/build123d_mcp/skills/) 下的 11 个技能。原先承担
+常驻硬规则的 `b123d-rules`（spec gate、几何只经 MCP、验证先于渲染、导出顺序）已删除，
+这部分内容改由系统提示词承载——OpenHands 写在自定义说明里，其他客户端写进 MCP 服务的
+instructions。更早版本写在工作区根的 `AGENTS.md` 同样不再产出。
 
 ---
 
@@ -26,8 +27,7 @@
 **① 必须 `--target openhands`。** OpenHands 只在 frontmatter 声明了 `triggers:` 时才列出
 并自动加载该 skill，而这个字段只有 `openhands` 分支会注入（顺带剥掉 `[SEND: …]` 这类
 Claude 专属标记、补 `references/` 指针，见
-[install_skill.py](src/build123d_mcp/tools/install_skill.py#L449-L474)）。只有
-`b123d-rules` 在源文件里自带 `triggers:`，installer 原样保留。
+[install_skill.py](src/build123d_mcp/tools/install_skill.py#L437-L462）。
 `dot-agents` 写同一个目录但不注入 triggers——那份 OpenHands 看不见。
 
 **② installer 只认进程 cwd。** CLI 没有 `--cwd`，MCP 工具 `install_skill` 也没有。
@@ -116,11 +116,11 @@ build123d-mcp install-skill [-t TARGET] [-f] [-k SKILL]
 
 | tier | `-k` 取值 | 数量 |
 | --- | --- | --- |
-| always | `rules` `modeling` `edit` `repair` | 4 |
+| always | `modeling` `edit` `repair` | 3 |
 | specialist（需 `--with-specialist`） | `repair-loop` `positioning` `project-layout` `dfm-printing` `dfm-cnc` `dfm-sheet` `dfm-molding` | 7 |
 | **deprecated**（需 `--include-deprecated`） | `drawing` — 别装 | 1 |
 
-`--skill all` 不带 `--with-specialist` 装 4 个，带了装 11 个。没选中的 tier 会打
+`--skill all` 不带 `--with-specialist` 装 3 个，带了装 10 个。没选中的 tier 会打
 `off b123d-xxx (specialist tier; add --with-specialist)`，不会静默跳过。
 旧的 `--no-agents-md` 与 `skill="agents-md"` 已随 `AGENTS.md` 移除。
 
@@ -143,7 +143,7 @@ Get-ChildItem $env:USERPROFILE\.agents\skills -Directory -Filter b123d-* |
 # 2) 关键：有没有 triggers（没有 = OpenHands 不会列它）
 Select-String -Path $env:USERPROFILE\.agents\skills\b123d-modeling\SKILL.md -Pattern '^triggers:'
 
-# 3) 常驻硬规则在不在
+# 3) 旧版常驻规则技能是否还残留（已删除，应为 False）
 Test-Path $env:USERPROFILE\.agents\skills\b123d-rules\SKILL.md
 ```
 
@@ -158,7 +158,8 @@ OpenHands 侧（**新建会话后**才看得到）：
 - 问一句"你现在有哪些可用技能"，应答里应出现 `b123d-modeling`。
 - 发"帮我建模一个 608 轴承座"——命中 `建模` 触发词时应自动加载该 skill。
 - 硬规则是否生效：看 agent 是否先 `reset()`、先 `list_helpers()`、布尔后先 `measure()`。
-  注意 `b123d-rules` 是 trigger-gated，不像旧 `AGENTS.md` 每轮必在。
+  硬规则不再由 skill 承载，只来自系统提示词（OpenHands 自定义说明）或服务端 instructions，
+  所以每轮都在，不需要触发词。
 
 ---
 
@@ -173,7 +174,8 @@ OpenHands 侧（**新建会话后**才看得到）：
 Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\b123d-*" -ErrorAction SilentlyContinue
 ```
 
-顺手清历史残留：早期版本在工作区根写过 `AGENTS.md`、在 `~/.claude/skills/` 下装过**单文件**
+顺手清历史残留：早期版本在工作区根写过 `AGENTS.md`、装过 `b123d-rules`（已删除，落点残留
+会让 agent 看到重复规则）、在 `~/.claude/skills/` 下装过**单文件**
 `build123d-modeling.md`。它们与新装的目录形式并存会让 agent 看到重复流程。
 
 ---
@@ -183,7 +185,7 @@ Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\b123d-*" -ErrorActi
 | 内容 | 位置 |
 | --- | --- |
 | skill 源文件与打包 references/assets | [src/build123d_mcp/skills/](src/build123d_mcp/skills/) |
-| 常驻硬规则（原 `AGENTS.md`） | [b123d-rules/SKILL.md](src/build123d_mcp/skills/b123d-rules/SKILL.md) |
+| 常驻硬规则（原 `AGENTS.md`、`b123d-rules`，均已删除） | agent 的系统提示词 / 服务端 instructions |
 | 安装器实现（target 差异、triggers 注入） | [install_skill.py](src/build123d_mcp/tools/install_skill.py) |
 | CLI 子命令 | [cli.py](src/build123d_mcp/cli.py) |
 | 服务端安装 / 启停 / 工具面开关 | [README_install.md](README_install.md) |

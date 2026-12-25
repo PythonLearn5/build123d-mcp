@@ -248,7 +248,6 @@ def test_install_defaults_to_claude_modeling(tmp_path):
 @pytest.mark.parametrize(
     ("skill", "skill_dir", "heading"),
     [
-        ("rules", "b123d-rules", "Hard rules for a build123d-mcp session"),
         ("modeling", "b123d-modeling", "Build 3D Geometry"),
         ("edit", "b123d-edit", "Edit Existing build123d Geometry"),
         ("repair", "b123d-repair", "Repair Invalid Geometry"),
@@ -349,23 +348,9 @@ def test_openhands_triggers_match_the_table(tmp_path):
     assert fm["triggers"] == list(SKILLS["modeling"]["triggers"])
 
 
-def test_openhands_keeps_authored_triggers(tmp_path):
-    """b123d-rules ships its own triggers; the installer must not rewrite them."""
-    authored = _parse_frontmatter(_load_raw("rules"))[0]["triggers"]
-    install_skill(target="openhands", cwd=tmp_path, skill="rules")
-    dest = tmp_path / ".agents" / "skills" / "b123d-rules" / "SKILL.md"
-    fm, _ = _parse_frontmatter(_read(dest))
-    assert fm["triggers"] == authored
-
-
 def test_openhands_installs_have_no_trigger_collisions(tmp_path):
-    """One prompt answering two triggers injects both skills at once.
-
-    ``b123d-rules`` is the always-on gate and deliberately claims the generic modelling words
-    (模型 / 图纸 / 图片 / execute …) that the procedure skills leave free, so its list is meant to
-    overlap theirs — a modelling prompt must load the rules even when it also loads a procedure
-    skill. Only the procedure skills must stay mutually exclusive.
-    """
+    """One prompt answering two triggers injects both skills at once, so the
+    procedure skills must stay mutually exclusive on every trigger word."""
     install_skill(
         target="openhands",
         cwd=tmp_path,
@@ -373,11 +358,8 @@ def test_openhands_installs_have_no_trigger_collisions(tmp_path):
         with_specialist=True,
         include_deprecated=True,
     )
-    rules_dir = SKILLS["rules"]["dir"]
     seen: dict[str, str] = {}
     for skill_md in sorted((tmp_path / ".agents" / "skills").glob("*/SKILL.md")):
-        if skill_md.parent.name == rules_dir:
-            continue
         fm, _ = _parse_frontmatter(_read(skill_md))
         for trigger in fm["triggers"]:
             low = str(trigger).lower()
@@ -462,7 +444,7 @@ def test_bundle_installs_only_the_always_tier_by_default(tmp_path):
     result = install_skill(target="dot-agents", cwd=tmp_path, skill=BUNDLE)
     root = tmp_path / ".agents" / "skills"
     assert (root / "b123d-repair" / "SKILL.md").exists()
-    assert (root / "b123d-rules" / "SKILL.md").exists()
+    assert (root / "b123d-modeling" / "SKILL.md").exists()
     assert not (root / "b123d-dfm-cnc").exists()
     assert not (root / "b123d-drawing").exists()
     assert "--with-specialist" in result
@@ -482,28 +464,17 @@ def test_bundle_can_be_told_to_take_everything(tmp_path):
 
 
 def test_bundle_writes_no_agents_md(tmp_path):
-    """AGENTS.md was retired in favour of the b123d-rules skill, so the bundle must not
-    resurrect a workspace-root file nothing writes any more."""
+    """AGENTS.md was retired, so the bundle must not resurrect a workspace-root file
+    nothing writes any more; everything it owned lives under .agents/skills."""
     install_skill(target="dot-agents", cwd=tmp_path, skill=BUNDLE)
     assert not (tmp_path / "AGENTS.md").exists()
-    assert (tmp_path / ".agents" / "skills" / "b123d-rules" / "SKILL.md").is_file()
+    assert (tmp_path / ".agents" / "skills" / "b123d-modeling" / "SKILL.md").is_file()
 
 
 def test_agents_md_skill_is_gone():
     result = install_skill(skill="agents-md")
     assert "Unknown skill" in result
     assert "agents-md" not in result.split("Supported skills:")[1]
-
-
-def test_rules_skill_fits_the_always_on_budget():
-    """b123d-rules took over the per-turn AGENTS.md, so it fires on nearly every modelling
-    turn and must keep the gate that made the old file worth its cost."""
-    text = _load_raw("rules")
-    assert len(text) // 4 <= 2000
-    assert "specs/" in text, "the spec gate is the whole point of the rule set"
-    assert "b123d-feature-spec" not in text, (
-        "Rule 0 must be self-contained now that the spec skill is gone"
-    )
 
 
 def test_dest_exists_follows_the_bundle(tmp_path):
@@ -638,7 +609,6 @@ def test_every_shipped_skill_has_a_resource():
     (
         "build123d_drawing_skill",
         "build123d_modeling_skill",
-        "build123d_rules_skill",
         "build123d_edit_skill",
         "build123d_repair_skill",
     ),
@@ -665,7 +635,7 @@ def test_cli_forwards_the_bundle_flags(monkeypatch, tmp_path):
     _cmd_install_skill(["--target", "dot-agents", "--skill", BUNDLE])
     skills = plain / ".agents" / "skills"
     assert (skills / "b123d-modeling" / "SKILL.md").is_file()
-    assert (skills / "b123d-rules" / "SKILL.md").is_file()
+    assert (skills / "b123d-edit" / "SKILL.md").is_file()
     assert not (skills / "b123d-repair-loop").exists()
     assert not (plain / "AGENTS.md").exists()
 
