@@ -81,7 +81,7 @@ result = Box(60, 40, 6) - Cylinder(2.5, 20)
 |------|------|
 | `workflow_hints` | 返回“该用哪个工具、怎么串起来”的用法指引；会话开始或方向不明时调用 |
 | `list_helpers` | 列出注入 `execute()` 命名空间的 helper 及签名（分析原语、几何生成/布尔合规、面选择与编辑、绘图）。只读、进程内计算，worker 挂了也能回答；这些都不是 build123d 成员，`from build123d import <name>` 必定失败 |
-| `install_skill` | 唯一的安装入口：把 b123d 工作流技能复制到当前项目，并按 `target` 写出对应配置：`claude`（默认，`.claude/skills/…/SKILL.md`）、`dot-agents`（`.agents/skills/…/SKILL.md`，Codex CLI / Antigravity / OpenCode / Cursor / GitHub Copilot / Cline 等）、`openhands`（同一路径 `.agents/skills/…`，但产出 OpenHands 需要的形状）。旧的 `agents-md`、`cursor`、`windsurf` **target** 已废弃，改用 `dot-agents`。`skill` 可选 modeling（默认）/feature-spec/edit/repair/repair-loop/positioning/project-layout/dfm-printing/dfm-cnc/dfm-sheet/dfm-molding/drawing，另有 `all`（装齐 tier 集合并写 `AGENTS.md`）与 `agents-md`（只写 `AGENTS.md`）；`force=True` 覆盖已有安装。默认只装 `always` tier，`with_specialist=True` 加入描述 `--specialist-tools` 的技能，`include_deprecated=True` 才装已 DEPRECATED 的 drawing（#465）。只有 `openhands` 会改写 SKILL.md：注入 `triggers:`（OpenHands 只在前言声明了 triggers 时才列出技能，且只在命中 trigger 时自动注入）并为正文未提及的 `references/`、`assets/` 追加指针块；三个 target 都会复制 `references/`、`assets/` 这些附属文件。由于 `openhands` 与 `dot-agents` 写同一批路径，若该处已有不带 `triggers:` 的 `dot-agents` 副本，返回值会提示需要 `force=True` 才能换成带 trigger 的版本。 |
+| `install_skill` | 唯一的安装入口：把 b123d 工作流技能复制到当前项目，并按 `target` 写出对应配置：`claude`（默认，`.claude/skills/…/SKILL.md`）、`dot-agents`（`.agents/skills/…/SKILL.md`，Codex CLI / Antigravity / OpenCode / Cursor / GitHub Copilot / Cline 等）、`openhands`（同一路径 `.agents/skills/…`，但产出 OpenHands 需要的形状）。旧的 `agents-md`、`cursor`、`windsurf` **target** 已废弃，改用 `dot-agents`。`skill` 可选 rules/modeling（默认）/edit/repair/repair-loop/positioning/project-layout/dfm-printing/dfm-cnc/dfm-sheet/dfm-molding/drawing，另有 `all`（装齐 tier 集合）；原先写在工作区根的常驻 `AGENTS.md` 已由 `rules`（`b123d-rules`）技能取代，`agents-md` 这一 `skill` 取值随之移除。`force=True` 覆盖已有安装。默认只装 `always` tier，`with_specialist=True` 加入描述 `--specialist-tools` 的技能，`include_deprecated=True` 才装已 DEPRECATED 的 drawing（#465）。只有 `openhands` 会改写 SKILL.md：注入 `triggers:`（OpenHands 只在前言声明了 triggers 时才列出技能，且只在命中 trigger 时自动注入）并为正文未提及的 `references/`、`assets/` 追加指针块；三个 target 都会复制 `references/`、`assets/` 这些附属文件。由于 `openhands` 与 `dot-agents` 写同一批路径，若该处已有不带 `triggers:` 的 `dot-agents` 副本，返回值会提示需要 `force=True` 才能换成带 trigger 的版本。 |
 
 ## 2. 3D 建模能力
 
@@ -411,7 +411,6 @@ STEP 跑权威门；只有完全 PASS 才替换 `filename`，FAIL 或网格门�
 | `build123d://presentation` | 展示性示意图手册：分组配色、特征高亮、带色块的图例、参考轴、标题、`Draft` 缩放；非工程图，不受 #465 影响 |
 | `build123d://session` | 实时会话状态 JSON（当前形状诊断、命名对象、快照、用户变量） |
 | `build123d://bd_warehouse` | 标准件库目录（Bearings 轴承、Fasteners 紧固件、Gears 齿轮、Pipes 管路、Threads 螺纹等，中英对照标题），含尺寸串格式与孔操作；用于标准件前先查 `search_library` |
-| `build123d://skill/feature-spec` | 先出编号特征清单再建模（绘图/规格输入的默认入口） |
 | `build123d://skill/modeling` | 建模工作流技能 |
 | `build123d://skill/edit` | 修改既有 build123d 代码并校核几何差异 |
 | `build123d://skill/repair` | 修复未过有效性门的实体 |

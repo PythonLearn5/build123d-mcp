@@ -162,7 +162,7 @@ execute() 建一步  →  measure()/render_view() 验证  →  validate() 门禁
 | [tools/](../src/build123d_mcp/tools) | 工具实现 | 每工具一处理器；横切关注点：`_bounded.py`（大形体隔离）、`_budget.py`（预算常量）、`_marshal.py`（渲染序列化）、`_paths.py`（路径安全）、`_recognition.py`（特征识别适配）、`recognizers/` |
 | [tools/_bounded.py](../src/build123d_mcp/tools/_bounded.py) | 有界几何计算 | 面数 ≥ 800 时把 `measure`/`cross_sections`/`clearance` 等不可中断的原生分析放到**可硬杀的子进程**，避免拖死 Worker |
 | `*_subprocess.py` | 隔离子进程 | `_gate_subprocess`（导出门禁）、`_shape_op_subprocess`、`_tessellate_subprocess`、`_vtk_render_subprocess_worker`、`_design_audit_subprocess`、`_locate_subprocess` |
-| [skills/](../src/build123d_mcp/skills) | 工作流技能 | 12 个技能 + 常驻 `AGENTS.md`，经 `install_skill()` 安装到 AI 应用项目；技能的 `references/`、`assets/` 随包一起复制 |
+| [skills/](../src/build123d_mcp/skills) | 工作流技能 | 12 个技能（含常驻硬规则 `b123d-rules`），经 `install_skill()` 安装到 AI 应用项目；技能的 `references/`、`assets/` 随包一起复制 |
 
 ---
 

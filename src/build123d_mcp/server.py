@@ -1596,6 +1596,18 @@ def suggest_view_layout(
 
 
 @mcp.resource(
+    "build123d://skill/rules",
+    mime_type="text/plain",
+    description="The b123d-rules skill: the always-on hard rules for driving this server — the spec gate before the first modelling execute(), geometry only through MCP tools, reset()/list_helpers() bootstrap, authoring for editability, measure()/compare() checks before render_view(), snapshot-before-risk, validate()/design_audit()/export() order, allowed-root writes, and the library-first routing. Load it ahead of any longer procedure skill.",
+)
+def build123d_rules_skill() -> str:
+    """b123d-rules always-on hard rules."""
+    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
+
+    return _strip_frontmatter(_load_raw("rules"))
+
+
+@mcp.resource(
     "build123d://skill/drawing",
     mime_type="text/plain",
     description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; importable inside execute(). The b123d-drawing engineering workflow skill: step-by-step guide for creating multi-view engineering drawings from build123d geometry (views, scale, annotation, lint, SVG/DXF/PDF export).",
@@ -1617,18 +1629,6 @@ def build123d_modeling_skill() -> str:
     from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
 
     return _strip_frontmatter(_load_raw("modeling"))
-
-
-@mcp.resource(
-    "build123d://skill/feature-spec",
-    mime_type="text/plain",
-    description="The b123d-feature-spec workflow skill: turn a technical drawing into a numbered feature ledger (what each feature is, what it depends on, controlling dimensions, per-feature acceptance evidence) before modelling, then verify against it. Install with install_skill for the bundled references/ and assets/ the ledger tables live in.",
-)
-def build123d_feature_spec_skill() -> str:
-    """b123d-feature-spec workflow skill."""
-    from build123d_mcp.tools.install_skill import _load_raw, _strip_frontmatter
-
-    return _strip_frontmatter(_load_raw("feature-spec"))
 
 
 @mcp.resource(
@@ -1746,7 +1746,6 @@ def install_skill(
     skill: str = "modeling",
     with_specialist: bool = False,
     include_deprecated: bool = False,
-    with_agents_md: bool = True,
 ) -> str:
     """Copy a b123d workflow skill into the current project.
 
@@ -1755,7 +1754,7 @@ def install_skill(
     discoverable in future sessions.
 
     skill: which workflow to install (default "modeling")
-      - feature-spec → drawing → numbered feature ledger before building (spec gate)
+      - rules     → the always-on hard rules (spec gate, MCP-only geometry, verify/export order)
       - drawing   → DEPRECATED; still installs, but drawing generation has moved to
                     draftwright, which publishes its own skill (#465)
       - modeling  → build 3D parts/assemblies (incl. from technical drawings)
@@ -1766,7 +1765,6 @@ def install_skill(
       - project-layout → reproducible project structure and execute_file()
       - dfm-printing / dfm-cnc / dfm-sheet / dfm-molding → design rules + dfm_check()
       - all       → the whole tier-gated bundle in one call (see the two flags below)
-      - agents-md → the always-on <project>/AGENTS.md on its own
     target: one of "claude" (default), "dot-agents", "openhands"
       - claude     → .claude/skills/<skill-dir>/SKILL.md  (Claude Code)
       - dot-agents → .agents/skills/<skill-dir>/SKILL.md
@@ -1783,7 +1781,6 @@ def install_skill(
       (repair-loop, positioning, project-layout, dfm-*) names tools that exist only
       when the server runs with --specialist-tools, and drawing is deprecated, so
       neither installs unless asked.
-    with_agents_md: only for skill="all"; False skips the always-on AGENTS.md.
     """
     from build123d_mcp.tools.install_skill import install_skill as _install
 
@@ -1793,7 +1790,6 @@ def install_skill(
         skill=skill,
         with_specialist=with_specialist,
         include_deprecated=include_deprecated,
-        with_agents_md=with_agents_md,
     )
 
 

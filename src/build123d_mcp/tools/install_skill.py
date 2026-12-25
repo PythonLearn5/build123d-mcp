@@ -2,7 +2,7 @@
 
 One installer for every harness. Skills are available by name (see ``SKILLS``
 below); the default is "modeling":
-  feature-spec   → b123d-feature-spec (drawing → numbered feature ledger before building)
+  rules          → b123d-rules      (always-on hard rules: spec gate, MCP-only geometry, verify/export order)
   drawing        → b123d-drawing  (multi-view engineering drawings from geometry; deprecated)
   modeling       → b123d-modeling (build 3D parts/assemblies via the MCP session)
   edit           → b123d-edit     (modify existing build123d code and verify deltas)
@@ -13,9 +13,8 @@ below); the default is "modeling":
   dfm-printing / dfm-cnc / dfm-sheet / dfm-molding
                  → b123d-dfm-<process> (process design rules + dfm_check())
 
-Two ``skill`` values are not single skills:
-  all        → the whole tier-gated bundle (see ``TIERS``), plus AGENTS.md
-  agents-md  → the always-on <project>/AGENTS.md on its own
+One ``skill`` value is not a single skill:
+  all        → the whole tier-gated bundle (see ``TIERS``)
 
 Supports three targets:
   claude     → .claude/skills/<skill-dir>/SKILL.md  (Claude Code; default)
@@ -34,8 +33,8 @@ frontmatter says so and auto-loads it only on a trigger hit — a plain copy is 
 there until the model happens to think of the skill. So ``openhands`` additionally:
 
   1. injects a one-line ``triggers:`` flow list, so a drawing or repair prompt loads
-     the right skill without the model guessing (``b123d-feature-spec`` ships its own
-     and is left alone);
+     the right skill without the model guessing (``b123d-rules`` ships its own and
+     is left alone);
   2. appends a pointer list for bundled references the body never mentions, so they are
      not dead weight no agent will ever read;
   3. keeps the tier story straight (see ``TIERS``).
@@ -61,9 +60,8 @@ TARGETS = ("claude", "dot-agents", "openhands")
 
 _RETIRED_TARGETS = ("agents-md", "cursor", "windsurf")
 
-# ``skill`` values handled before the SKILLS lookup.
+# ``skill`` value handled before the SKILLS lookup.
 BUNDLE = "all"
-AGENTS_MD = "agents-md"
 
 _LEGACY_CLEANUP_HINT = (
     "If AGENTS.md or .windsurfrules contains "
@@ -108,18 +106,22 @@ class SkillMeta(TypedDict):
 
 
 SKILLS: dict[str, SkillMeta] = {
-    "feature-spec": {
-        "dir": "b123d-feature-spec",
+    "rules": {
+        "dir": "b123d-rules",
         "tier": "always",
-        # Empty on purpose: this skill ships its own triggers, and rewriting them
-        # here would put the trigger list in two places that can drift.
+        # Empty on purpose: the rule set owns its trigger words, and
+        # rewriting them here would put the list in two places that can drift. Those words are
+        # the generic ones the procedure skills leave free (模型 / 零件 / geometry / execute …),
+        # so the hard rules are present whenever any procedure skill fires rather than
+        # competing with one for the same prompt.
         "triggers": (),
     },
     "modeling": {
         "dir": "b123d-modeling",
         "tier": "always",
-        # Deliberately excludes generic drawing words so a single "model this from the
-        # drawing" prompt does not pay for both b123d-modeling and b123d-feature-spec.
+        # Deliberately excludes generic drawing words: a "model this from the drawing"
+        # prompt is routed by the always-on spec gate in b123d-rules, so paying for a
+        # second procedure skill on the same words would add nothing.
         # 轴承 / 标准件 are here because a standard-part prompt is a modelling request, and
         # the skill body is where the search_library -> bd_warehouse routing order lives.
         "triggers": (
@@ -238,10 +240,6 @@ def _load_raw(skill: str = "modeling") -> str:
     )
 
 
-def _load_agents_md() -> str:
-    return (files("build123d_mcp") / "skills" / "AGENTS.md").read_text(encoding="utf-8")
-
-
 def _strip_frontmatter(text: str) -> str:
     """Remove leading YAML frontmatter (`--- ... ---`) if present."""
     return _FRONTMATTER_RE.sub("", text, count=1)
@@ -276,8 +274,8 @@ def _format_triggers(triggers: Sequence[str]) -> str:
 def _add_triggers(text: str, dir_name: str, triggers: Sequence[str]) -> str:
     """Splice a ``triggers:`` line into the frontmatter, leaving an existing one alone.
 
-    A skill that ships its own triggers (``b123d-feature-spec``) declares an empty
-    list here, so the authored line stays authoritative.
+    A skill that ships its own triggers (``b123d-rules``) declares an
+    empty list here, so the authored line stays authoritative.
     """
     if not triggers:
         return text
@@ -350,20 +348,12 @@ def _read_dest(path: Path) -> str:
         return ""
 
 
-def _agents_md_file(base: Path) -> Path:
-    return base / "AGENTS.md"
-
-
 def _dest_exists(target: str, cwd: Path | None = None, skill: str = "modeling") -> bool:
     """Return True if *skill* is already installed for *target*."""
     if target not in _TARGET_ROOTS:
         return False
     base = cwd or Path.cwd()
-    if skill == AGENTS_MD:
-        return _agents_md_file(base).exists()
     if skill == BUNDLE:
-        if _agents_md_file(base).exists():
-            return True
         return any(_dest_exists(target, base, name) for name in SKILLS)
     if skill not in SKILLS:
         return False
@@ -391,7 +381,6 @@ def install_skill(
     skill: str = "modeling",
     with_specialist: bool = False,
     include_deprecated: bool = False,
-    with_agents_md: bool = True,
 ) -> str:
     """Install a b123d skill into the current project for *target*.
 
@@ -400,11 +389,10 @@ def install_skill(
     the deprecation notice (#465).
 
     skill="all" installs the tier-gated bundle in one call (``always`` plus
-    ``specialist`` when with_specialist, ``deprecated`` when include_deprecated);
-    skill="agents-md" writes only <cwd>/AGENTS.md. The last three arguments apply
-    to the bundle path. Every install copies the skill's bundled references/assets;
-    only target="openhands" rewrites SKILL.md, adding the triggers and reference
-    pointers OpenHands needs to list and auto-load the skill at all.
+    ``specialist`` when with_specialist, ``deprecated`` when include_deprecated); the last
+    two arguments apply to the bundle path only. Every install copies the skill's bundled
+    references/assets; only target="openhands" rewrites SKILL.md, adding the triggers and
+    reference pointers OpenHands needs to list and auto-load the skill at all.
     """
     if target in _RETIRED_TARGETS:
         return (
@@ -413,12 +401,8 @@ def install_skill(
         )
     if target not in TARGETS:
         return f"Unknown target '{target}'. Supported targets: {', '.join(TARGETS)}"
-    if skill not in SKILLS and skill not in (BUNDLE, AGENTS_MD):
-        return (
-            f"Unknown skill '{skill}'. Supported skills: {', '.join(SKILLS)}, {BUNDLE}, {AGENTS_MD}"
-        )
-    if skill == AGENTS_MD:
-        return install_agents_md(force=force, cwd=cwd)
+    if skill not in SKILLS and skill != BUNDLE:
+        return f"Unknown skill '{skill}'. Supported skills: {', '.join(SKILLS)}, {BUNDLE}"
     if skill == BUNDLE:
         return install_bundle(
             target=target,
@@ -426,26 +410,10 @@ def install_skill(
             force=force,
             with_specialist=with_specialist,
             include_deprecated=include_deprecated,
-            with_agents_md=with_agents_md,
         )
     if skill == "drawing":
         return DRAWING_DEPRECATED + _install_skill(target, force, cwd, skill)
     return _install_skill(target, force, cwd, skill)
-
-
-def install_agents_md(force: bool = False, cwd: Path | None = None) -> str:
-    """Write the always-on AGENTS.md (repo context OpenHands reads at start)."""
-    base = cwd or Path.cwd()
-    dest = _agents_md_file(base)
-    if dest.exists() and not force:
-        return f"Already installed at {dest} — use force=True to overwrite."
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(_load_agents_md(), encoding="utf-8")
-    return (
-        f"Installed AGENTS.md → {dest}\n"
-        "It is re-read on every turn, so keep it to the always-on rules and let the "
-        "skills carry the long procedures."
-    )
 
 
 def install_bundle(
@@ -454,7 +422,6 @@ def install_bundle(
     force: bool = False,
     with_specialist: bool = False,
     include_deprecated: bool = False,
-    with_agents_md: bool = True,
 ) -> str:
     """Install the whole skill set for *target*, gated by tier.
 
@@ -470,8 +437,6 @@ def install_bundle(
         tiers.add("deprecated")
 
     lines: list[str] = []
-    if with_agents_md:
-        lines.append(install_agents_md(force=force, cwd=cwd))
     for name, meta in SKILLS.items():
         if meta["tier"] not in tiers:
             flag = "--with-specialist" if meta["tier"] == "specialist" else "--include-deprecated"

@@ -40,10 +40,3 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 ```
 
 本例验收：从轴向剖面核对 F03 孔轴相对 F02 腔轴的偏移为 0、孔深为 4 mm、剩余底厚不少于 2 mm。体积减少约 `113.10 mm³` 只能佐证去料量，不能证明孔位正确。
-
-## MCP 执行与交付
-
-1. 仅在开始**新零件**时 `reset` 一次；首次 `execute` 写 `from build123d import *`。后续沿用同一会话，每次 `execute` 只构造一个特征，不合并父子步骤。
-2. 在 `execute` 内用 `safe_cut` / `safe_fuse` 做布尔；需要现成生成器时用 `list_helpers()` 查签名。不要导入 `build123d_mcp`。复杂操作前通过 MCP 调 `save_snapshot`；恢复快照只恢复几何，不会回滚所有 Python 变量，重试前同步 `result` 和相关基准。
-3. 每步按验收项自主选用可用的 MCP 工具；异形轮廓优先测截面线弧，孔位优先测孔轴与近邻的关系。可调整构造与测量方法，不得更改图纸约束；不能证实的项目标记“未验证”。
-4. 参数化零件完成后调 `design_audit()` 检查可修改性，再调 `validate()` 核对目标实体数和有效性。通过后用 `export(filename="{{输出名}}", format="step,stl")` 导出，报告工具实际返回的路径、关键实测值及未验证项。

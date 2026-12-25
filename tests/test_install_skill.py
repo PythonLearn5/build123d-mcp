@@ -8,7 +8,6 @@ import pytest
 
 from build123d_mcp.tools.install_skill import (
     _TARGET_ROOTS,
-    AGENTS_MD,
     BUNDLE,
     SKILLS,
     TARGETS,
@@ -249,6 +248,7 @@ def test_install_defaults_to_claude_modeling(tmp_path):
 @pytest.mark.parametrize(
     ("skill", "skill_dir", "heading"),
     [
+        ("rules", "b123d-rules", "Hard rules for a build123d-mcp session"),
         ("modeling", "b123d-modeling", "Build 3D Geometry"),
         ("edit", "b123d-edit", "Edit Existing build123d Geometry"),
         ("repair", "b123d-repair", "Repair Invalid Geometry"),
@@ -350,10 +350,10 @@ def test_openhands_triggers_match_the_table(tmp_path):
 
 
 def test_openhands_keeps_authored_triggers(tmp_path):
-    """b123d-feature-spec ships its own triggers; the installer must not rewrite them."""
-    authored = _parse_frontmatter(_load_raw("feature-spec"))[0]["triggers"]
-    install_skill(target="openhands", cwd=tmp_path, skill="feature-spec")
-    dest = tmp_path / ".agents" / "skills" / "b123d-feature-spec" / "SKILL.md"
+    """b123d-rules ships its own triggers; the installer must not rewrite them."""
+    authored = _parse_frontmatter(_load_raw("rules"))[0]["triggers"]
+    install_skill(target="openhands", cwd=tmp_path, skill="rules")
+    dest = tmp_path / ".agents" / "skills" / "b123d-rules" / "SKILL.md"
     fm, _ = _parse_frontmatter(_read(dest))
     assert fm["triggers"] == authored
 
@@ -420,18 +420,18 @@ def test_openhands_and_dot_agents_share_one_directory(tmp_path):
 
 @pytest.mark.parametrize("target", TARGETS)
 def test_bundled_files_travel_with_every_target(target, tmp_path):
-    """The claude and dot-agents bodies name references/ and assets/ paths too; a copied
+    """The claude and dot-agents bodies name references/ paths too; a copied
     file no body names is dead weight, a named file that was not copied is a dead link."""
-    install_skill(target=target, cwd=tmp_path, skill="feature-spec")
-    root = _installed_root(tmp_path, target, "b123d-feature-spec")
-    assert (root / "references" / "ledger.md").exists()
-    assert (root / "assets" / "template.md").exists()
+    install_skill(target=target, cwd=tmp_path, skill="modeling")
+    root = _installed_root(tmp_path, target, "b123d-modeling")
+    assert (root / "references" / "extrude-revolve.md").exists()
+    assert (root / "references" / "sketch-and-profiles.md").exists()
 
 
 def test_claude_install_is_verbatim(tmp_path):
-    install_skill(target="claude", cwd=tmp_path, skill="feature-spec")
-    root = tmp_path / ".claude" / "skills" / "b123d-feature-spec"
-    assert _read(root / "SKILL.md") == _load_raw("feature-spec")
+    install_skill(target="claude", cwd=tmp_path, skill="modeling")
+    root = tmp_path / ".claude" / "skills" / "b123d-modeling"
+    assert _read(root / "SKILL.md") == _load_raw("modeling")
 
 
 @pytest.mark.parametrize("target", TARGETS)
@@ -445,7 +445,7 @@ def test_force_replaces_stale_bundled_files(target, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# skill="all" / skill="agents-md" — the bundle path
+# skill="all" and the always tier — the bundle path
 # ---------------------------------------------------------------------------
 
 
@@ -453,7 +453,7 @@ def test_bundle_installs_only_the_always_tier_by_default(tmp_path):
     result = install_skill(target="dot-agents", cwd=tmp_path, skill=BUNDLE)
     root = tmp_path / ".agents" / "skills"
     assert (root / "b123d-repair" / "SKILL.md").exists()
-    assert (root / "b123d-feature-spec" / "SKILL.md").exists()
+    assert (root / "b123d-rules" / "SKILL.md").exists()
     assert not (root / "b123d-dfm-cnc").exists()
     assert not (root / "b123d-drawing").exists()
     assert "--with-specialist" in result
@@ -472,39 +472,35 @@ def test_bundle_can_be_told_to_take_everything(tmp_path):
     assert len(installed) == len(SKILLS)
 
 
-def test_bundle_writes_agents_md_unless_told_not_to(tmp_path):
-    install_skill(target="dot-agents", cwd=tmp_path, skill=BUNDLE, with_agents_md=False)
+def test_bundle_writes_no_agents_md(tmp_path):
+    """AGENTS.md was retired in favour of the b123d-rules skill, so the bundle must not
+    resurrect a workspace-root file nothing writes any more."""
+    install_skill(target="dot-agents", cwd=tmp_path, skill=BUNDLE)
     assert not (tmp_path / "AGENTS.md").exists()
-    assert (tmp_path / ".agents" / "skills").is_dir()
+    assert (tmp_path / ".agents" / "skills" / "b123d-rules" / "SKILL.md").is_file()
 
 
-def test_agents_md_skill_writes_only_agents_md(tmp_path):
-    result = install_skill(target="dot-agents", cwd=tmp_path, skill=AGENTS_MD)
-    assert "Installed AGENTS.md" in result
-    assert (tmp_path / "AGENTS.md").exists()
-    assert not (tmp_path / ".agents").exists()
-    result = install_skill(target="dot-agents", cwd=tmp_path, skill=AGENTS_MD)
-    assert "already" in result.lower()
+def test_agents_md_skill_is_gone():
+    result = install_skill(skill="agents-md")
+    assert "Unknown skill" in result
+    assert "agents-md" not in result.split("Supported skills:")[1]
 
 
-def test_agents_md_fits_the_always_on_budget():
-    """AGENTS.md is re-read on every turn of every conversation, so its cost is
-    paid even by turns that never model anything."""
-    from build123d_mcp.tools.install_skill import _load_agents_md
-
-    text = _load_agents_md()
+def test_rules_skill_fits_the_always_on_budget():
+    """b123d-rules took over the per-turn AGENTS.md, so it fires on nearly every modelling
+    turn and must keep the gate that made the old file worth its cost."""
+    text = _load_raw("rules")
     assert len(text) // 4 <= 2000
-    assert "specs/" in text, "the spec gate is the whole point of AGENTS.md"
+    assert "specs/" in text, "the spec gate is the whole point of the rule set"
+    assert "b123d-feature-spec" not in text, (
+        "Rule 0 must be self-contained now that the spec skill is gone"
+    )
 
 
-def test_dest_exists_follows_bundle_and_agents_md(tmp_path):
+def test_dest_exists_follows_the_bundle(tmp_path):
     assert not _dest_exists("dot-agents", cwd=tmp_path, skill=BUNDLE)
-    assert not _dest_exists("dot-agents", cwd=tmp_path, skill=AGENTS_MD)
     install_skill(target="dot-agents", cwd=tmp_path, skill="edit")
     assert _dest_exists("dot-agents", cwd=tmp_path, skill=BUNDLE)
-    assert not _dest_exists("dot-agents", cwd=tmp_path, skill=AGENTS_MD)
-    install_skill(target="dot-agents", cwd=tmp_path, skill=AGENTS_MD)
-    assert _dest_exists("dot-agents", cwd=tmp_path, skill=AGENTS_MD)
 
 
 # ---------------------------------------------------------------------------
@@ -618,7 +614,7 @@ def test_modeling_skill_resource_registered():
 def test_every_shipped_skill_has_a_resource():
     # install_skill()'s table is the list of things a client can put on disk; the
     # resource list is the same knowledge for clients that only read. Both grew
-    # independently at first and feature-spec was missing from the resources.
+    # independently at first, so a skill could end up in one and not the other.
     import asyncio
 
     from build123d_mcp.server import mcp
@@ -633,7 +629,7 @@ def test_every_shipped_skill_has_a_resource():
     (
         "build123d_drawing_skill",
         "build123d_modeling_skill",
-        "build123d_feature_spec_skill",
+        "build123d_rules_skill",
         "build123d_edit_skill",
         "build123d_repair_skill",
     ),
@@ -660,8 +656,9 @@ def test_cli_forwards_the_bundle_flags(monkeypatch, tmp_path):
     _cmd_install_skill(["--target", "dot-agents", "--skill", BUNDLE])
     skills = plain / ".agents" / "skills"
     assert (skills / "b123d-modeling" / "SKILL.md").is_file()
+    assert (skills / "b123d-rules" / "SKILL.md").is_file()
     assert not (skills / "b123d-repair-loop").exists()
-    assert (plain / "AGENTS.md").is_file()
+    assert not (plain / "AGENTS.md").exists()
 
     everything = tmp_path / "everything"
     everything.mkdir()
@@ -674,7 +671,6 @@ def test_cli_forwards_the_bundle_flags(monkeypatch, tmp_path):
             BUNDLE,
             "--with-specialist",
             "--include-deprecated",
-            "--no-agents-md",
         ]
     )
     installed = [p for p in (everything / ".agents" / "skills").iterdir() if p.is_dir()]

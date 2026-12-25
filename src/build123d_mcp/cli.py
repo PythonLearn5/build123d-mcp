@@ -11,7 +11,6 @@ def _cmd_install_skill(argv: list) -> None:
     import sys
 
     from build123d_mcp.tools.install_skill import (
-        AGENTS_MD,
         BUNDLE,
         SKILLS,
         TARGETS,
@@ -35,11 +34,11 @@ def _cmd_install_skill(argv: list) -> None:
     )
     p.add_argument(
         "--skill",
-        choices=(*tuple(SKILLS), BUNDLE, AGENTS_MD),
+        choices=(*tuple(SKILLS), BUNDLE),
         default="modeling",
         help=(
-            f"Workflow to install: {'/'.join(SKILLS)}, {BUNDLE} (the tier-gated bundle "
-            f"plus AGENTS.md) or {AGENTS_MD} on its own (default: modeling)"
+            f"Workflow to install: {'/'.join(SKILLS)} or {BUNDLE} (the tier-gated "
+            f"bundle, default: modeling)"
         ),
     )
     p.add_argument("--force", action="store_true", help="Overwrite existing installation")
@@ -52,11 +51,6 @@ def _cmd_install_skill(argv: list) -> None:
         "--include-deprecated",
         action="store_true",
         help=f"With --skill {BUNDLE}: also install the deprecated drawing skill",
-    )
-    p.add_argument(
-        "--no-agents-md",
-        action="store_true",
-        help=f"With --skill {BUNDLE}: skip the always-on AGENTS.md",
     )
     args = p.parse_args(argv)
 
@@ -73,7 +67,6 @@ def _cmd_install_skill(argv: list) -> None:
             skill=args.skill,
             with_specialist=args.with_specialist,
             include_deprecated=args.include_deprecated,
-            with_agents_md=not args.no_agents_md,
         )
     )
 
@@ -96,15 +89,15 @@ def main():
     _skill_list = "/".join(SKILLS)
     _skill_epilog = f"""\
 Subcommands:
-  install-skill     Copy a b123d workflow skill ({_skill_list}, or all/agents-md)
+  install-skill     Copy a b123d workflow skill ({_skill_list}, or all)
                     into .claude/skills/ or .agents/skills/. Use --target
                     openhands for OpenHands / Agent Canvas: it writes the same
                     .agents/skills/ tree but adds the triggers and reference
                     pointers that harness needs to list and auto-load a skill
                     Usage: build123d-mcp install-skill
                            [--target claude|dot-agents|openhands]
-                           [--skill {_skill_list}|all|agents-md] [--force]
-                           [--with-specialist] [--include-deprecated] [--no-agents-md]
+                           [--skill {_skill_list}|all] [--force]
+                           [--with-specialist] [--include-deprecated]
 """
     parser = argparse.ArgumentParser(
         prog="build123d-mcp",

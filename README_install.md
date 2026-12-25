@@ -231,6 +231,10 @@ http://127.0.0.1:8796/mcp
 `probe` 动作会发一个 `initialize` 请求，返回 `HTTP 200` 即通了。
 注意**不要**用 `GET /mcp` 验证——那是 SSE 长连接，会一直挂着不返回。
 
+连上之后还要把**技能**装进 agent 的工作区，否则它不知道该怎么用这台服务：
+见 [README_install_skills.md](README_install_skills.md)（含 OpenHands / Claude / Cursor 的
+target 差异与 `b123d-rules` 常驻硬规则）。
+
 ---
 
 ## 6. 暴露到局域网
