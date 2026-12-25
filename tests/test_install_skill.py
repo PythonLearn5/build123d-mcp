@@ -359,7 +359,13 @@ def test_openhands_keeps_authored_triggers(tmp_path):
 
 
 def test_openhands_installs_have_no_trigger_collisions(tmp_path):
-    """One prompt answering two triggers injects both skills at once."""
+    """One prompt answering two triggers injects both skills at once.
+
+    ``b123d-rules`` is the always-on gate and deliberately claims the generic modelling words
+    (模型 / 图纸 / 图片 / execute …) that the procedure skills leave free, so its list is meant to
+    overlap theirs — a modelling prompt must load the rules even when it also loads a procedure
+    skill. Only the procedure skills must stay mutually exclusive.
+    """
     install_skill(
         target="openhands",
         cwd=tmp_path,
@@ -367,8 +373,11 @@ def test_openhands_installs_have_no_trigger_collisions(tmp_path):
         with_specialist=True,
         include_deprecated=True,
     )
+    rules_dir = SKILLS["rules"]["dir"]
     seen: dict[str, str] = {}
     for skill_md in sorted((tmp_path / ".agents" / "skills").glob("*/SKILL.md")):
+        if skill_md.parent.name == rules_dir:
+            continue
         fm, _ = _parse_frontmatter(_read(skill_md))
         for trigger in fm["triggers"]:
             low = str(trigger).lower()
