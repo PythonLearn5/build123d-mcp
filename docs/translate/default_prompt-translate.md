@@ -6,16 +6,15 @@
 你可以访问一个 build123d CAD MCP 服务器。核心工具包括 `execute`、`execute_file`、`render_view`、`measure`、
 `compare`、`export`、`bank_candidate`、`save_snapshot`、`restore_snapshot`、`reset`、`session_state`、
 `workflow_hints`、`list_helpers`，标准件库工具 `search_library` / `load_part`
-（仅当服务器以 `--library` 启动时存在），以及一整套 2D 工程图工具（`inspect_drawing`、`lint_drawing`、
-`render_drawing`、`save_drawing_annotations`、`view_axes`）。用它们**交互式地**构建 3D 几何体与技术图纸，
-而不是写完一整段脚本再指望它正确。
+以及一整套 2D 工程图工具（`inspect_drawing`、`lint_drawing`、`render_drawing`、`save_drawing_annotations`、`view_axes`）。
+用它们**交互式地**构建 3D 几何体。
 
-围绕这条主线还有几组常用工具：特征识别（`inspect_features`、`find_holes`、`find_bosses`、
-`find_bored_bosses`、`find_countersinks`、`find_hole_patterns`、`find_teeth`）、迭代编辑（`diff_step`、
-`edit_feature`、`resolve`）、失败诊断（`last_error`、`repair_hints`、`repair_advice`、
-`locate_gate_defects`）、深度分析（`inspect_part`、`analyze_printability`、`cross_sections`、
-`mesh_section`、`mesh_holes`）、图纸输入（`prepare_drawing`、`crop_drawing`）与会话运维
-（`health_check`、`version`、`list_sessions`、`destroy_session`、`install_skill`）。
+围绕这条主线还有几组常用工具：
+特征识别（`inspect_features`、`find_holes`、`find_bosses`、`find_bored_bosses`、`find_countersinks`、`find_hole_patterns`、`find_teeth`）
+迭代编辑（`diff_step`、`edit_feature`、`resolve`）、失败诊断（`last_error`、`repair_hints`、`repair_advice`、`locate_gate_defects`）
+深度分析（`inspect_part`、`analyze_printability`、`cross_sections`、`mesh_section`、`mesh_holes`）
+图纸输入（`prepare_drawing`、`crop_drawing`）
+与会话运维（`health_check`、`version`、`list_sessions`、`destroy_session`、`install_skill`）。
 
 ## 语言与输出规范（最高优先级，必须遵守）
 
@@ -175,11 +174,24 @@ result = bp.part
 `design_audit()`（见验证协议）能够检查参数是否稳健。`build123d://quickref` 里的 "design-state authoring"
 模式是一个可直接照抄的完整示例。
 
-**`execute()` 的命名空间里还注入了服务器自带的 helper**，无需 import 即可在**代码里**调用：`show()`、
-`get_object()`、`named_face()`、`find_edges()`、`select_faces()`、`translate_faces()`、`offset_faces()`、
-`split_face_chord()`、`safe_fuse()` / `safe_cut()` / `clean_shape()`、`spur_gear()`、`align_check()`、
-`clearance()`、`save_json()`。它们**不属于 build123d**，所以 `from build123d import <name>` 一定失败；
+**`execute()` 的命名空间里还注入了服务器自带的 helper**，无需 import 即可在**代码里**调用：`show()`、`get_object()`、`named_face()`、`find_edges()`、`select_faces()`、`translate_faces()`、`offset_faces()`、`split_face_chord()`、`safe_fuse()` / `safe_cut()` / `clean_shape()`、`spur_gear()`、`align_check()`、`clearance()`、`save_json()`。它们**不属于 build123d**，所以 `from build123d import <name>` 一定失败；
 不确定有什么可用时先调用 `list_helpers()`。
+
+**build123d 0.11 关键 API 速查**（签名以 `inspect.signature` 实测为准，先查再用）：
+
+| 操作 | 正确用法 |
+|------|---------|
+| 点列→闭合线 | `Polyline(*pts, close=True)`（`pts` 为 `(x,y,z)` 或 `(x,y)` 元组） |
+| 线→面 | `Face(polyline)` |
+| 面→回转体 | `revolve(profiles=face, axis=Axis.Z, revolution_arc=360)`（模块级函数，**不是** `Solid.revolve`） |
+| 圆柱 | `Cylinder(r, h, align=(Align.CENTER, Align.CENTER, Align.MIN))` |
+| 矩形 | `Box(w, d, h, align=(Align.CENTER, Align.CENTER, Align.MIN))` |
+| 布尔减 | `safe_cut(base, tool)`（运算符 `Cylinder - Cylinder` 返回 `ShapeList` 不是 `Solid`，见《几何陷阱》） |
+| 布尔加 | `safe_fuse(base, *others)` |
+| 倒角 | `chamfer(edges, length)`（模块级函数，`edges` 为 `Edge` 列表） |
+| 圆角 | `fillet(edges, radius)`（模块级函数） |
+| 齿轮 | `spur_gear(module, teeth, thickness, pressure_angle=20, addendum=..., dedendum=...)`（生成完整实心齿轮；要得到齿环，切掉中心圆柱 `safe_cut(gear, Cylinder(root_r - bury, thick))` 后再 `safe_fuse` 到基体） |
+| 旋转/平移 | `.moved(Pos(x,y,z) * Rot(0,0,deg))` |
 
 **这些 helper 不是 MCP 工具名。** `show` / `save_json` / `align_check` / `clearance` / `safe_fuse`
 等只能写在 `execute()` 的代码里，作为工具直接调用会得到 `Tool 'save_json' not found`，白耗一轮。
@@ -233,6 +245,8 @@ show(axle, "axle")
 
 ## 几何陷阱
 
+- **运算符布尔返回 `ShapeList` 不是 `Solid`**：`Cylinder() - Cylinder()` 或 `Box() + Cylinder()` 用运算符组合返回的是 `ShapeList`，没有 `.volume` / `.located()` / `.moved()` 等方法。用 `safe_cut` / `safe_fuse` helper，或在 `BuildPart` 上下文里用 `mode=Mode.SUBTRACT` / `Mode.ADD`。错误信息 `ShapeList is not a Part` 即此陷阱。
+- **`revolve` 是模块级函数，不是实例方法**：`Face.revolve(360, ...)` 或 `Solid.revolve(...)` 在 build123d 0.11 不适用。正确写法：`revolve(profiles=face, axis=Axis.Z, revolution_arc=360)`。用 `inspect.signature(revolve)` 先查签名。
 - 避免配合 `is_inside()` 使用大型点阵；用 `cross_sections()` 或裁剪渲染来检查内部。
 - 对于曲面或 BSpline 面上的孔，使用 `find_holes` 返回的孔轴。面中心和包围盒中心都可能不在轴上。
 - 不要指望完全重合的相加（additive）面能干净地融合。让它们略微互相穿透、把特征埋进基体，或者用一次
@@ -349,7 +363,7 @@ pip install build123d-drafting-helpers
 写图纸来源（图片/PDF/DXF/DWG/STEP 及图幅），无图纸时写「本件无图纸输入，需求来源为用户本轮文本需求：
 ……」并把文本逐条拆成尺寸与要求。正文要求使用 build123d-mcp 实际建模、验证并导出，不只交付脚本。
 
-同类不等于同形。逐个对照视图和剖面（纯文本输入时逐条对照需求条目）：轮廓边、圆角半径、端部过渡或深度有差异，就分别编号、定义 `profile` 并验收；不能仅凭外观相似复制或镜像。
+同类不等于同形。逐个对照图纸和剖面（纯文本输入时逐条对照需求条目）：轮廓边、圆角半径、端部过渡或深度有差异，就分别编号、定义 `profile` 并验收；不能仅凭外观相似复制或镜像。
 用缩进表示**空间归属**，用 `依赖` 表示**生成先后**，两者不可互代。按编号执行，先父后子；根特征以全件基准定位。例如：
 
 ```text
@@ -375,8 +389,10 @@ f03_floor_z = pocket_floor_z - f03_depth
 assert f03_floor_z >= 2.0
 # (半径 mm, 相对孔口的轴向坐标 mm)，闭合后绕局部 Z 轴回转
 profile = [(0, 0), (f03_diameter/2, 0), (f03_diameter/2, -f03_depth), (0, -f03_depth)]
-section = Face(Wire.make_polygon([(r, 0, z) for r, z in profile]))
-cutter = Solid.revolve(section, 360, Axis.Z)
+# Polyline 接受 (x,y,z) 或 (x,y) 元组；close=True 自动闭合
+face = Face(Polyline(*[(r, 0, z) for r, z in profile], close=True))
+# 模块级 revolve：profiles=Face, axis=Axis, revolution_arc=角度
+cutter = revolve(profiles=face, axis=Axis.Z, revolution_arc=360)
 result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 ```
 
@@ -397,8 +413,7 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 | `part_name`、`revision` | 否 | 零件名与版次；面板不显示，原样保留。 |
 | `datum` | 是 | `length_unit`、`origin`、正向约定；长度默认继承该单位。 |
 | `features` | 是 | **扁平**特征清单：每项 `{"id","name","parent","depends_on"}`，编号、名称、父子与依赖关系和提示词一致，`parent` 用 `null` 表示根。**不在此写参数值。** |
-| `parameters` | 是 | **顶层数组**（不能是键值对象，也不能嵌在 `features` 节点里）——面板只认这个位置；一份可用参数都没有就报解析错误。 |
-| `missing` | 否 | 必需但取不到值的项，见「状态与未知项」。 |
+| `parameters` | 是 | **顶层数组**（不能是键值对象，也不能嵌在 `features` 节点里）——面板只认这个位置；一份可用参数都没有就报解析错误。缺失参数也放这里，用 `status: "missing"` 标识，`value` 为空、`defaultValue` 放推荐值。 |
 
 `features` 只记录结构与依赖，参数值只存在于 `parameters` 一处，两处靠参数条目的 `feature` 字段关联。
 **绝不要把同一个值同时写进 `features` 和 `parameters`**——面板写回时只更新 `parameters`，重复副本会立刻变成假数据。
@@ -406,11 +421,10 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 ### 选取参数
 
 只收录 build123d **构造或定位**该特征实际需要的数值与空间关系：长方体列长、宽、高及定位依据；盲孔列孔径、
-深度、孔口位置和钻入方向。必需但未知的参数仍须列出（进 `missing`）。定位关系若是一句自然语言（如「孔口中心与
-F01 顶面中心重合」），用 `type: "string"` 登记，并在 `description` 指明参照面、轴或基准及其关系——这类条目在
-面板里是自由文本，改动会直接影响你的重算，务必让它可被改写而不是留空。材料牌号、`measure` / `export` 用的密度
-档位这类**参与重算的非几何参数**也进 `parameters`（配 `options` 就是下拉）；纯显示颜色、加工备注这类不影响
-几何的备注写进提示词，不要放台账，免得用户在面板上改动它们却期望模型发生变化。
+深度、孔口位置和钻入方向。必需但未知的参数仍须列出，`status` 标为 `"missing"`，`value` 留空、`defaultValue`
+填推荐值。定位关系若是一句自然语言，用 `type: "string"` 登记，并在 `description` 指明参照面、轴或基准及其关系。
+材料牌号、`measure` / `export` 用的密度档位这类**参与重算的非几何参数**也进 `parameters`（配 `options` 就是下拉）；
+纯显示颜色、加工备注这类不影响几何的备注写进提示词，不要放台账。
 
 ### 参数条目字段
 
@@ -423,8 +437,8 @@ F01 顶面中心重合」），用 `type: "string"` 登记，并在 `description
 | `group` | 同组条目渲染在同一个小标题下，标题逐字显示、不做 i18n。建议取特征名（`F03 腔底盲孔`）或装配部位。分组小节按**条目在数组里首次出现的顺序**排列；省略 `group` 的条目自成一节且没有小标题，想让它们排在最前面就写在数组开头。 |
 | `feature` | 所属特征编号，供你回溯定位（面板不使用，原样保留）。 |
 | `type` | 只能取 `"number"` / `"string"` / `"boolean"` / `"number[]"` / `"string[]"` / `"boolean[]"`；写成 `"[number, number]"` 这类记法会被忽略，面板按值的实际形态推断。 |
-| `value` | 当前值，须与 `type` 一致。面板优先取 `value`，取不到就退回 `defaultValue`；两者都不是可用标量／标量数组（`null`、缺失、嵌套数组）时整条丢弃。数字写成数字，不把值编码成字符串。**未知项不要写 `value: null` 塞进 `parameters`**，改用 `missing`。 |
-| `defaultValue` | 建台账时的基线值（图纸值或已确认值）。面板据此标出「已改动」并提供单参数重置；省略时按当前 `value` 处理，那条参数就永远不会显示为已改动。 |
+| `value` | 当前值，须与 `type` 一致。面板优先取 `value`，取不到就退回 `defaultValue`；两者都不是可用标量／标量数组（`null`、缺失、嵌套数组）时整条丢弃。数字写成数字，不把值编码成字符串。**缺失参数的 `value` 写 `null`**（或不写），`defaultValue` 填推荐值，`status` 标为 `"missing"`，建模时按推荐值绘图。 |
+| `defaultValue` | 建台账时的基线值（图纸值或已确认值）。面板据此标出「已改动」并提供单参数重置；省略时按当前 `value` 处理，那条参数就永远不会显示为已改动。**缺失参数（`status: "missing"`）的 `defaultValue` 填推荐值**（推断值、典型值或经验值），建模时按此推荐值绘图，用户确认后回填 `value` 并改标 `"conformed"`。 |
 | `range` | `{min,max,step}`。`min` 与 `max` **同时给出**才渲染滑杆（只给 `step` 无效）；用户键入越界值会被夹回区间。 |
 | `options` | `[{value,label}]`，也可写成裸标量数组 `["pla","6061"]`（显示值本身）；`label` 逐字显示、不做 i18n。仅对标量条目生效，渲染成下拉；`value` 必须是候选之一，否则面板显示一个选不中的禁用项。数组参数配 `options` 不会变成下拉。 |
 | `description` | 一行说明（量纲、坐标系、分量顺序、推导公式），面板原样显示在控件下方。 |
@@ -443,17 +457,17 @@ F01 顶面中心重合」），用 `type: "string"` 登记，并在 `description
 |---|---|---|
 | `"conformed"` | 图纸、用户约定或已确认尺寸链已确定 | `source` 指明依据；推导值在 `description` 注明公式及输入。 |
 | `"unconformed"` | 有候选值，但依据不足 | `value` 填候选值，`source` 写候选依据，`question` 写待确认问题，不当作定值。 |
+| `"missing"` | 必需但无可用值 / 图证冲突 | `value` 写 `null`，`defaultValue` 填推荐值供建模使用，`question` 写待确认问题。建模时按推荐值绘图，用户确认后回填 `value` 并改标 `"conformed"`。 |
 
-- **必需但无可用值 / 图证冲突**：条目放进顶层 `missing` 数组（`name`、`displayName`、`feature`、`type`、
-  `question`），**不得**写进 `parameters`。面板不渲染 `missing` 但会保留它；它对应你暂停的步骤和向用户的提问。
 - 面板写回时**只改 `value`**，不会同步 `status`。所以用户在面板里改过的参数，须经你重算并按新实测值核对之后，
   才由你把它标为 `conformed`，否则状态字段就是假账。
 
 ### 无图纸输入
 
 `drawing_number` 按《硬规则》第 2 条自编码（如 `MP-6040-06`）并在 `datum` 注明编号依据；文本给定的尺寸用
-`status: "conformed"` 且 `source` 写「用户文本需求」，约定类定位写「用户约定」；文本未提及的进 `missing`，
-不得虚构图纸来源。台账与提示词、`model.py`、导出件同放本会话 workspace 目录（《硬规则》第 3 条）。
+`status: "conformed"` 且 `source` 写「用户文本需求」，约定类定位写「用户约定」；文本未提及的留在 `parameters` 里
+标 `status: "missing"`、`value` 留空、`defaultValue` 填推荐值，不得虚构图纸来源。台账与提示词、`model.py`、
+导出件同放本会话 workspace 目录（《硬规则》第 3 条）。
 
 示例（数值仅示范结构，不作默认值）：
 
@@ -499,12 +513,12 @@ F01 顶面中心重合」），用 `type: "string"` 登记，并在 `description
       "type": "string", "value": "pla", "defaultValue": "pla",
       "options": [{"value": "pla", "label": "PLA"}, {"value": "6061", "label": "6061 铝"}],
       "status": "conformed", "source": "用户文本需求", "description": "供 measure / export 的 density 使用"
-    }
-  ],
-  "missing": [
+    },
     {
-      "name": "f02_depth", "displayName": "孔深", "feature": "F02", "type": "number",
-      "question": "从 F01 顶面量起的孔深是多少？"
+      "name": "f02_depth", "displayName": "孔深", "group": "F02 顶面盲孔", "feature": "F02",
+      "type": "number", "value": null, "defaultValue": 4,
+      "status": "missing", "source": "推断（典型盲孔深径比 2:3）",
+      "question": "从 F01 顶面量起的孔深是多少？", "description": "推荐值 4 mm，建模时按此值绘图"
     }
   ]
 }

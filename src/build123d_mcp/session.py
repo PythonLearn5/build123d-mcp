@@ -538,6 +538,24 @@ class Session:
                 desc += f", radii {_fmt(radii)}"
             if zs:
                 desc += f", Z levels {_fmt(zs)}"
+
+            # When radius filter yielded nothing, print nearest available radii
+            # so the agent can correct its query without a probing round-trip (#240).
+            if radius is not None and not result:
+                candidate_edges = edges if geom is not None else shape.edges()
+                nearby = sorted({
+                    round(r, 3) for e in candidate_edges
+                    if (r := _radius(e)) is not None and abs(r - radius) <= max(tol * 10, 1.0)
+                })
+                if nearby:
+                    desc += f" — no match at radius={radius}; nearest available: {_fmt(nearby)}"
+                else:
+                    all_radii = sorted({
+                        round(r, 3) for e in candidate_edges if (r := _radius(e)) is not None
+                    })
+                    if all_radii:
+                        desc += f" — no match at radius={radius}; all radii: {_fmt(all_radii)}"
+
             print(desc)
             return result
 

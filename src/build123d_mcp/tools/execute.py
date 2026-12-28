@@ -41,7 +41,7 @@ _SUGGESTED_FIXES = {
     ),
     "unknown": (
         "Review the full error message and traceback for clues; "
-        "call last_error() for the line number and excerpt."
+        "call the MCP tool last_error (not as code inside execute()) for the line number and excerpt."
     ),
 }
 

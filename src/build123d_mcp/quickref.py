@@ -162,18 +162,27 @@ flat_faces  = result.faces().filter_by(GeomType.PLANE)  # planar faces only""",
     Section(
         label="fillet_chamfer",
         text="""\
-## Fillets and chamfers (inside BuildPart only)
+## Fillets and chamfers
+# Mode 1: inside BuildPart (edits the part being built)
 from build123d import *
 with BuildPart() as p:
     Box(20, 10, 5)
     fillet(p.part.edges().sort_by(Axis.Z)[-4:], radius=1)
 result = p.part
 
+# Mode 2: algebra mode (returns a new Solid, original untouched)
 from build123d import *
-with BuildPart() as p:
-    Box(20, 10, 5)
-    chamfer(p.part.edges().sort_by(Axis.Z)[-4:], length=0.5)
-result = p.part""",
+part = Box(20, 10, 5)
+result = chamfer(part.edges().sort_by(Axis.Z)[-4:], length=0.5)
+
+# Mode 3: using find_edges to pick specific circular edges by radius and Z
+# find_edges(shape, geom='circle', radius=R, at_z=Z, tol=0.05) -> ShapeList
+# When no match is found, it prints nearest available radii for correction.
+from build123d import *
+part = Cylinder(10, 20)
+bore_edges = find_edges(part, geom='circle', radius=5, at_z=0)
+if bore_edges:
+    result = chamfer(bore_edges, length=1)""",
     ),
     Section(
         label="joints_rigid",
