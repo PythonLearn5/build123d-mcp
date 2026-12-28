@@ -118,25 +118,33 @@ rotated = shape.move(Location((5, 0, 0), (0, 0, 45)))""",
         label="extrude",
         text="""\
 ## Sketch → solid (requires BuildPart)
-# Extrude
+# extrude(to_extrude=None, amount=None, dir=None, until=None, target=None,
+#         both=False, taper=0.0, clean=True, mode=Mode.ADD)
+# Inside BuildPart the profile is implicit, so only keywords are passed; the
+# algebra form passes the shape — or one face of an existing solid — first and
+# returns a NEW solid rather than editing its owner. A negative amount or an
+# explicit dir extrudes against the plane normal; until=/target= stop the
+# extrusion on another solid instead of travelling a fixed distance.
 from build123d import *
 with BuildPart() as p:
     with BuildSketch() as sk:            # default plane: XY
         Circle(10)
         Rectangle(6, 6, mode=Mode.SUBTRACT)   # cutout in sketch
     extrude(amount=15)
-result = p.part""",
+stub = extrude(named_face(p.part, "top"), amount=4)   # algebra: a new solid
+show(stub, "extruded_face")""",
     ),
     Section(
         label="revolve",
         text="""\
 # Revolve — profile in Plane.XZ, offset from axis
+# revolve(profiles=None, axis=Axis.Z, revolution_arc=360.0, clean=True, mode=Mode.ADD)
 from build123d import *
 with BuildPart() as p:
     with BuildSketch(Plane.XZ) as sk:
         with Locations((12, 0)):
             Rectangle(4, 8)
-    revolve(axis=Axis.Z)                 # full 360°
+    revolve(axis=Axis.Z)                 # full 360°; revolution_arc=270 for a sector
 result = p.part""",
     ),
     Section(
@@ -640,8 +648,14 @@ HELPER_CATALOG: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             ("clearance", "clearance(a, b) -> dict"),
             ("cross_sections", "cross_sections(shape, num_slices=...) -> list"),
-            ("section_loops", "section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY, witnesses=None) -> dict"),
-            ("wire_from_segments", "wire_from_segments(segments, constraints=(), *, frame=Plane.XY) -> Wire; constraints: {'kind':'tangent','after':index}"),
+            (
+                "section_loops",
+                "section_loops(shape, z, inside=None, region=None, *, frame=Plane.XY, witnesses=None) -> dict",
+            ),
+            (
+                "wire_from_segments",
+                "wire_from_segments(segments, constraints=(), *, frame=Plane.XY) -> Wire; constraints: {'kind':'tangent','after':index}",
+            ),
             ("find_holes", "find_holes(shape=None) -> list   # .location (x,y,z), .diameter"),
             ("find_bosses", "find_bosses(shape=None) -> list"),
             ("find_bored_bosses", "find_bored_bosses(shape=None) -> list"),

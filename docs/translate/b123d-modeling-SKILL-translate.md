@@ -2,7 +2,7 @@
 > 的中文译本，仅供阅读理解，**不是安装进技能目录的生效文件**。原文为准；原文改动后本译本需同步。
 > 工具名、参数名、文件路径、API 名一律保留英文。配套的 references 译本放在同级目录
 > [build123d-modeling-references/](build123d-modeling-references/) 下，与源文件同名对应：
-> `build123d-modeling-translate.md`、`extrude-revolve-translate.md`、`sketch-and-profiles-translate.md`。
+> `build123d-modeling-translate.md`、`heavy-builds-translate.md`、`sketch-and-profiles-translate.md`。
 
 ---
 name: b123d-modeling
@@ -26,17 +26,24 @@ description: 通过 build123d-mcp 这个 MCP 服务器，用 build123d 构建 3D
 > **build123d 0.15+** 用 `nanocct` 取代了 `OCP`。下面凡是写 `from OCP.X import ...` 的
 > 例子，都改写成 `from nanocct.X import ...`；`version()` 会显示你手上是哪个 build123d。
 
+**只有当某个参考文件对应的正是你当前遇到的情形时才打开它**——没有哪一份是动手前的必读：
+
+- `references/build123d-modeling.md`——选择（selection）或摆放出了问题（圆角静默跳过了它的
+  边、`align`／`.located()` 把图元放到了错的位置、重建后 selector 序号漂移了），或者结果
+  通过了 `validate()` 却不是你要求的那个形状：放样（loft）漂移、本该是圆帽却成了锥点、
+  布尔运算静默返回空、把缝合线（seam）当成了裂缝。
+- `references/sketch-and-profiles.md`——零件是从一个二维轮廓起步的（板件、垫片、下料坯、
+  激光／水刀切割），或者车间需要一份带按工序命名的图层 DXF。
+- `references/heavy-builds.md`——某个 `execute()` 步骤装不进超时，或者编辑只针对单个面
+  （见第 5 步）。
+
 ## 第 0 步 — 启动会话
 
 1. 先 `reset()`，然后 `execute("from build123d import *")`。
 2. 写构建代码之前先读 `build123d://quickref` 资源——里面有当前 build123d 版本准确的
    API 语法。
-3. 如果零件用到标准件或重复出现的部件——轴承、紧固件、轴、密封圈、支架——先调用
-   `search_library("keyword")`（库打了标签时，中文关键词如 轴承 也能命中），命中就
-   `load_part()`；它带的参数就是这个项目自己的约定。只有没命中时，才去读
-   `build123d://bd_warehouse`，并在写脚本之前先探一下目录里的尺寸；如果还是没命中，
-   就用原语手工搭建。当用户要的是独立交付物（一个可导入的脚本、一个 STEP 文件）时，
-   两个库都别依赖，直接写普通的 build123d 代码。
+3. 用到标准件或重复部件时，保持系统提示词定下的库顺序：`search_library("keyword")` →
+   `build123d://bd_warehouse` → 用原语手工搭建。
 
 ## 第 1 步 — 建模之前先提取规格
 
@@ -80,20 +87,11 @@ FILLET_R = 3.0                        # 只用于竖直的棱角
 - 零件一存在就用稳定的名字登记：`show(part, "part")`。`show()` 会立即打印体积和面数，
   从而确认形状非空。
 
-**为可编辑性而编写——要一个可被编辑的设计，不是一个可被渲染的形状。** 一份语法正确、
-但把每个数字都写死的脚本，是一个*形状*而不是一个*设计*：没人能在不从头重建的情况下
-改掉孔间距。遵循设计态约定（Arko-T §4.3），让一次编辑只改动一个数字：
-
-- **顶部放带单位的命名参数区块**——`plate_thickness = 5.0  # mm`——绝不用内联魔法常数。
-- **一致的构造顺序**——基础草图／实体／壳体或带芯体（cored body）→ 次级特征
-  （孔、筋、凹槽）→ 收尾（圆角、倒角）。
-- **规范的特征惯用法（canonical feature idioms）**，让特征名能对应到显然的构造模式；
-  同一个特征就重复用同一个惯用法。
-- **坐标从参数推导**（表达式／引用／选择器），不要用手工算出来的魔法位置——这样移动
-  一个基准，绑定在它上面的东西会一起移动。完整示例见 `build123d://quickref` 的
-  Pattern 3。
-
-最后运行 `design_audit()`（第 6 步）来证明这些参数是健壮的。
+**为可编辑性而编写——要一个可被编辑的设计，不是一个可被渲染的形状。** 套用系统提示词里的
+设计态约定（Arko-T §4.3）：顶部放*带单位*的命名参数而不是内联魔法常数，先建基础草图／实体／
+壳体或带芯体，再做次级特征和收尾，一个特征名对应一个规范惯用法，坐标从参数推导而不是手工算出的
+位置——这样移动一个基准，绑定在它上面的东西会一起移动；`build123d://quickref` 的 Pattern 3 是
+完整示例。第 6 步的 `design_audit()` 才是证明这些参数真的靠得住的那一步。
 
 ## 第 2A 步 — 先定体量族，再谈细节
 
@@ -174,28 +172,22 @@ FILLET_R = 3.0                        # 只用于竖直的棱角
 形状（默认是当前形状）；`measure`／`clearance`／`cross_sections` 在大型形状上仍然有
 开销上限。独立的 MCP 工具继续保留，用于一次性查询。
 
-- **每次布尔运算（`-`、`+`、`&`）之后都调 `measure()`**，检查 `topology.faces` 有变化。
-  面数／边数没变，意味着这次布尔运算静默失败了。
 - 把包围盒与图纸包络对照，把面类型清单与特征清单对照：每个普通钻孔贡献一个圆柱面，
   其直径必须与标注一致（Ø6.6 的孔 → 清单里应是 6.6 mm 的圆柱）。相同的面会被聚合——
   `4× Ø6.6 THRU` 会显示成**一条**圆柱条目带 `"count": 4`，所以要累加 count，
   不要数条目。
 - 只有 `measure()` 与规格一致之后才渲染：`render_view(save_to="/tmp/part.png")`，
   然后把 /tmp/part.png 展示给用户。用 `clip_plane`／`clip_at` 来揭示内部特征。
-- 装配体：用 MCP 的 `compare(a="a", b="b", kind="fit")` 工具查配合
-  （apart / touching / containing / interpenetrating，并给出体积），用
-  `compare(a="a", b="b", kind="align", axis="Z", mode="flush")` 查齐平／同轴。
-  在 `execute()` 内部，更底层的 Python helper `clearance(a, b)` 和 `align_check(a, b)`
-  仍然可用，以便在代码里做分支。连接零件请用 Joints（RigidJoint / RevoluteJoint / …）
-  而不是裸的 `.move()`——见 `build123d://quickref`。
+- 装配体：MCP 的 `compare(a="a", b="b", kind="fit")` 工具会给出 apart / touching / containing /
+  interpenetrating 以及体积；`kind="align", axis="Z", mode="flush"` 查齐平或同轴面。连接零件用
+  Joints（RigidJoint / RevoluteJoint / …），不要用裸的 `.move()`。
 - 编辑导入的参照件：用 `inspect_features(target="input")` 查特征，用
   `diff_step(old="input", new="edited", render=True)` 报告被适配／孤立／新增的特征、
   测量值，以及未被认领的解析面偏移或切向移动。确认请求的尺寸、受保护的接口和有效性。
   注意解析面描述子不比较修剪轮廓（trim contours）。
-- 对曲面或 BSpline 面上的孔，用 `find_holes` 返回的孔轴线。面中心和包围盒中心可能是
-  偏轴的；一个"已经到达目标"的表象，正是提示你要重新按轴线去量。
-- 避免在大实体上用 `is_inside()` 跑大点阵。它们很慢，可能撞上操作超时；查内部优先用
-  `cross_sections()` 或一次带裁剪的定位渲染。
+- 系统提示词里的"几何陷阱"同样适用；其中一条对本技能有具体后果。在曲面或 BSpline 面上放孔时，
+  信 `find_holes` 返回的孔轴线，不要信面中心或包围盒中心——一个"已经到达目标"的表象，正是提示你
+  要重新按轴线去量。
 
 ### 第一个有效渲染之后的主形体纠正
 
@@ -249,90 +241,18 @@ FILLET_R = 3.0                        # 只用于竖直的棱角
 `execute()` 调用（增量搭建——超时的步骤被丢弃，会话不会），和／或用 `--exec-timeout N`
 或 `BUILD123D_EXEC_TIMEOUT=N` 抬高上限（这同时也延长处理重型 STEP 文件的导入预算）。
 
-对于"加料"式编辑，要避免完全重合的面：它们常常并不出一个干净的实体。改为轻微互穿、
-把新增特征埋进基体，或者用一个平面切做"先延长再修剪"。对导入的实体，宁可有针对性的
-实体修复，也不要大范围形状愈合；全局愈合可能翻转面的朝向或让体积塌陷。当一次有效性／
-导出失败呈现出可辨认的拓扑模式时，在写修复代码之前先调用
-`repair_advice(error_text=..., goal=..., context=...)`。它返回的是通用配方和停止条件，
-由 agent 在 `execute()` 里显式实现，而不是偷偷改写 B-rep。要对一个带中心镗孔的凸台做
-编辑时，先调 `find_bored_bosses()`，列举出可能的镗孔／端盖候选，并在选择构造方法之前
-发现被分裂的端盖面。
+对"加料"式编辑，系统提示词里的重合面规则照样适用；`references/heavy-builds.md` 说明了它为什么会
+失败。要对一个带中心镗孔的凸台做编辑时，先调 `find_bored_bosses()`——它列举出可能的镗孔／端盖候选，
+并在你选择构造方法之前发现被分裂的端盖面。当一次有效性／导出失败呈现出可辨认的拓扑模式时，在写修复
+代码之前先带着闸门文本、你的目标和上下文调用 `repair_advice()`；它返回的是通用配方和停止条件，
+由 agent 在 `execute()` 里显式实现，而不是偷偷改写 B-rep。
 
-**延伸一个凸台，或把任何平面／环形面沿其自身法线重新定位（抬高镗孔的沉孔开口、移动
-一个台肩），是这个陷阱的一个常见实例，而且有比重叠互穿更好的解法。** 这些特征在接缝处
-的截面是恒定的，所以在上面并一个新的圆柱、管子或环——不管是顶对顶相接还是带重叠埋入——
-经常会把旧面留成一片融不掉的重复内部面（`validate()` 会因"N mesh non-manifold edge(s) —
-faces meet >2-ways" 而 FAIL、两块仍然是分离的实体，或者 `validate()` 通过但 STEP 往返在
-旧面残片上重新检查朝向之后 `export()` 失败）。如果 `find_bored_bosses()` 报告的是单个
-完整的端盖面，那就拉伸特征*自己*的那个面，而不是另建一个图元放上去——从零件自身边界
-拉伸出的面共享完全相同的底层几何，因此后续的并运算能干净地把它溶掉，而一个"位置刚好
-完全吻合"的新图元做不到：
-
-如果端盖被分裂成多个面，**不要**只拉伸其中一个面然后试图把损坏的结果缝合起来。要用实测
-的镗孔轴线和开口平面，显式地建出一段完整轮廓的延长段／套筒，以小重叠量并上去，然后把
-中心镗孔连续地重新切穿新旧材料。这正是 `repair_advice()` 以
-`split_bored_boss_extension` 返回的那个通用配方。
-
-如果凸台／环形面的编辑仍然失败，把门禁报错文本和编辑目标一起交给 `repair_advice()`。
-`split_bored_boss_extension` 和 `export_roundtrip_sliver_cleanup` 两个配方给出了更安全的
-兜底做法：量出真实的特征轴线，显式建出完整轮廓的延长段，连续地重切镗孔，然后只有在
-写出的 STEP 往返把它暴露出来时，才移除贴近旧平面的极薄碎屑（sliver）。
-
-- **单侧**（只朝一端的某个目标延伸／重新定位——更常见的情况）：
-  `BRepFeat_MakePrism` 会把该面变成一个棱柱*特征*，就地延长已有拓扑，因此根本不存在
-  第二个需要并上去的实体。方向取承面（seat）自身的法线——绝不要硬写一个轴，因为一个
-  不沿零件主轴的凸台（倾斜的、水平的、铸在壳体上的）需要它自己的方向；方向弄错会静默地
-  把结果塌成零体积，而 `IsDone()` 仍然是 True：
-
-  ```python
-  from OCP.BRepFeat import BRepFeat_MakePrism
-  from OCP.gp import gp_Dir
-  # seat = 要移动的那个平面（如果它环绕一个镗孔或同轴孔，则是个圆环面）
-  n = seat.normal_at(seat.center())
-  mk = BRepFeat_MakePrism(part.wrapped, seat.wrapped, seat.wrapped, gp_Dir(n.X, n.Y, n.Z), 1, True)
-  mk.Perform(delta)  # delta = 沿轴移动的距离
-  if not mk.IsDone():
-      raise RuntimeError("BRepFeat_MakePrism failed — seat face may not belong to part's topology")
-  extended = Solid(mk.Shape())
-  ```
-
-- **对称**（凸台两端按相同的总量生长）：不需要裸 OCCT——把两端的端盖面各自沿自身法线
-  `extrude()` 总生长量的一半，然后把两段都并到同一个滚动结果上（如果把第二段并到原始的
-  `part` 上、而不是并到已经延长过的结果上，会静默丢掉第一端的生长量）：
-
-  ```python
-  half = delta / 2   # delta = 总生长量；两端各长一半
-  top_ext = extrude(top_seat, amount=half)       # top_seat, bottom_seat = 凸台的两个端盖面
-  bottom_ext = extrude(bottom_seat, amount=half)
-  extended = part.fuse(top_ext).fuse(bottom_ext)
-  ```
-
-两种做法都一样：拉伸实际的那个面能保持截面完全不变——同轴的镗孔或孔会跟着外径一起延长——
-所以校验方式是重新测量被移动面的新位置，而不只是看 `validate()` 是否通过；这种构造即使
-`validate()` 通过，仍可能在更严格的 `export()` 往返检查上失败，而那个失败正是"该从
-"加图元再并"换成本技法"的信号（如果你还没换的话）。
-
-**移除一个小特征（一个圆角、倒角或碎屑）是同一个陷阱的"减法"镜像。** 一次范围大到足以
-够着该特征的布尔切除，几乎总会带走比特征本身更多的材料——切刀自己的轮廓很少与该特征的
-精确几何吻合，因此它也会削掉相邻面的材料，并可能在零件别处引发无关的拓扑合并。应当改为
-精确地去除该面：`BRepAlgoAPI_Defeaturing` 只移除指定的那个面，并把相邻面延长以闭合缺口，
-除该特征自身的体积之外什么都不改变：
-
-```python
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Defeaturing
-df = BRepAlgoAPI_Defeaturing()
-df.SetShape(part.wrapped)
-df.AddFaceToRemove(bad_face.wrapped)   # bad_face = 那个圆角/倒角面本身
-df.Build()
-solids = Compound(df.Shape()).solids()   # 结果通常是复合体；OCP 7 和 8 都适用
-assert len(solids) == 1, "defeaturing did not return one solid"
-removed = solids[0]
-```
-
-在一个带根部圆角的凸台上验证过：一次大范围的环形切除移除了圆角自身体积的 **13 倍**
-（它同时还削掉了相邻的凸台直壁），并让面数增加；而对精确的那个环面做 defeating 只移除了
-圆角的体积，并且让面数*减少*，因为相邻面是延长并合并，而不是新增。如果一次切除带来的
-体积差远大于你本来想移除的特征，这个不符就是"该换成本技法"的信号，而不是"再调调切刀尺寸"。
+**当编辑只针对一个面时**——沿自身法线生长或重新定位一个凸台或环形承面，或者删掉单独
+一个圆角、倒角或碎屑——另建一个图元、或者用一个范围较宽的切刀，通常会把旧面留在结果
+内部成为融不掉的重复面。`references/heavy-builds.md` 收录了这些基于面的配方
+（单侧生长用 `BRepFeat_MakePrism`、两端对称生长用 `extrude()`、去除用
+`BRepAlgoAPI_Defeaturing`），每个配方都附带选中它的那条失败特征；在为这些情形手写
+裸 OCCT 之前先打开它。
 
 只有在某一次无法回避的操作（IsoThread、跨多实体的圆角、超高面数的布尔运算）仍然装不下
 时，才只为那一个操作离开会话：
@@ -346,15 +266,13 @@ removed = solids[0]
 ## 第 6 步 — 收尾
 
 1. 对照规格做最终 `measure()`：包络、体积合理性、孔清单。
-2. **导出之前 `validate("part")`。** 一个不是水密、流形、单一实体的 STEP/STL，会被严格的
-   CAD 与网格消费方直接拒收——不管几何有多接近。这里的 `FAIL` 几乎总是意味着当前形状是
-   一个残留的 2D 草图、一个开放壳体、一个没并起来的复合体（`Part() + ...`），或者一个
-   退化的布尔结果；修好它并反复重新 validate 直到通过。`validate()` 跑的是与导出完全相同
-   的精确网格检查——小零件在进程内、大零件在进程外，以免卡住会话。如果某个形状大到连
-   那里都缝合不起来，会返回 `mesh_check: "skipped"` 并附一条 "mesh not verified" 警告
-   （不是静默通过）——把它当作"去做一次试导出"的提示。`export()` 会重新检查写出的 STEP，
-   并且是权威结论，所以在重合面、近相切接缝或巨大导入 B-rep 这些情况下，偶尔出现
-   `validate()` 通过 → `export()` 警告仍是预期内的；最终定稿之前先导出到一个临时路径试一下。
+2. **导出之前 `validate("part")`**——闸门本身在系统提示词里，这个工具多给你的是诊断。这里的
+   `FAIL` 几乎总是意味着当前形状是一个残留的 2D 草图、一个开放壳体、一个没并起来的复合体
+   （`Part() + ...`），或者一个退化的布尔结果；修好它并反复重新 validate 直到通过。`validate()`
+   跑的是与导出完全相同的精确网格检查——小零件在进程内、大零件在进程外，以免卡住会话——所以
+   某个形状大到连进程外都缝合不起来时，返回的是 `mesh_check: "skipped"` 加一条 "mesh not
+   verified" 警告，而不是静默通过。无论哪种情况，定稿之前都先导出到一个临时路径试一下：
+   `export()` 会重新检查写出的 STEP，它是权威结论。
 3. `export("part.step", "step", object_name="part")`——STEP 用于 CAD 交换，STL 用于打印。
    如果项目用 [estampo](https://github.com/estampo/estampo) 切片（存在 `estampo.toml`），
    要为导出的文件添加／更新 `[[parts]]` 条目，并运行 `estampo run`，而不是停在导出这一步。
@@ -374,10 +292,9 @@ removed = solids[0]
    （见 estampo 的技能）。
 4. 除非用户明确不要，把一份可干净重跑的生成脚本存到 `scripts/<part>.py`：参数区块、
    构建步骤和导出调用。遵循项目已有的脚本布局，如果已有同名文件就取一个不冲突的名字。
-   零件应当以代码形式进版本控制，而不只是留一个 STEP 产物。尺寸放在顶部的命名参数区块里
-   （`plate_thickness = 5.0  # mm`），不要内联字面量——这样 `design_audit()` 才能把这些
-   参数找出来，并对每个做 ±10% 扰动，从而标出*脆弱*的那些（一扰动就过不了有效性门禁的），
-   于是你交付的是一个可编辑的设计，而不只是一个合法的形状。
+   零件应当以代码形式进版本控制，而不只是留一个 STEP 产物。对这份脚本运行
+   `design_audit()`，把它标为*脆弱*的地方都修掉——一个你无法重新给尺寸的交付物，
+   充其量只是个渲染出来的形状。
 5. 如果这个零件要 FDM 打印，运行 `analyze_printability("part")`，报告悬垂／薄壁／
    是否放得下平台这些发现。
 6. 要为做好的零件出工程图，切换到 b123d-drawing 技能（或 `build123d://skill/drawing`

@@ -415,7 +415,7 @@ def test_bundled_files_travel_with_every_target(target, tmp_path):
     file no body names is dead weight, a named file that was not copied is a dead link."""
     install_skill(target=target, cwd=tmp_path, skill="modeling")
     root = _installed_root(tmp_path, target, "b123d-modeling")
-    assert (root / "references" / "extrude-revolve.md").exists()
+    assert (root / "references" / "heavy-builds.md").exists()
     assert (root / "references" / "sketch-and-profiles.md").exists()
 
 
@@ -432,7 +432,7 @@ def test_force_replaces_stale_bundled_files(target, tmp_path):
     (root / "references" / "obsolete.md").write_text("# gone\n", encoding="utf-8")
     install_skill(target=target, force=True, cwd=tmp_path, skill="modeling")
     assert not (root / "references" / "obsolete.md").exists()
-    assert (root / "references" / "extrude-revolve.md").exists()
+    assert (root / "references" / "heavy-builds.md").exists()
 
 
 # ---------------------------------------------------------------------------

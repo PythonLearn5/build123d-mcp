@@ -47,7 +47,13 @@ there is no reliable 3D topology to derive it from.
 
 ## Export a DXF
 
-`ExportDXF` (from build123d) writes 2D geometry to a `.dxf`:
+The MCP exit is `export("gasket.dxf", "dxf", object_name="gasket_profile")` — it writes a
+registered 2D sketch and echoes the exported bbox and edge count as the sanity check. A 3D
+solid is rejected by this format; project it or take its face first.
+
+When a shop needs named per-operation layers instead, build the file with `ExportDXF` (from
+build123d) inside `execute()`. Pass an absolute path — a relative one resolves against the MCP
+server's working directory, not the project's:
 
 ```python
 from build123d import ExportDXF
@@ -57,7 +63,7 @@ exp.add_layer("CUT", line_weight=0.5)
 exp.add_layer("ENGRAVE", line_weight=0.25)
 exp.add_shape(profile, layer="CUT")
 exp.add_shape(mark, layer="ENGRAVE")
-exp.write("gasket.dxf")
+exp.write("/absolute/path/out/gasket.dxf")  # never a bare relative name
 ```
 
 - Keep every drawn shape on z=0, at 1:1, in millimetres. A face taken from a solid sits at that
@@ -72,7 +78,8 @@ exp.write("gasket.dxf")
 - `measure()` confirms area, bbox and topology; every cut profile must close.
 - `render_view(direction="top", projection="orthographic", save_to="tmp/gasket.png")` draws it the
   way a shop reads it — flat, from above.
-- Open the written `.dxf` with the `viewer` tool to review layers and layout. Curves that overlap or
-  leave a gap between endpoints are a drawing error, not a shop decision.
+- There is no DXF reader here: `export()` reports the written shape's bbox and edge count, so
+  compare those against the profile, and review layers and layout in the CAM tool. Curves that
+  overlap or leave a gap between endpoints are a drawing error, not a shop decision.
 
 Adapted from text-to-cad (MIT, https://github.com/earthtojake/text-to-cad).

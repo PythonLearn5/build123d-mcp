@@ -23,8 +23,51 @@
   frontmatter, trigger-collision and dangling-reference conditions the installer is
   now responsible for.
 
+### Changed
+
+- **`b123d-modeling/SKILL.md` got shorter by moving, not by cutting.** Its Step 5 raw-OCCT
+  recipes (`BRepFeat_MakePrism`, the symmetric end-cap `extrude()`, `BRepAlgoAPI_Defeaturing`,
+  the measured 13× defeature case) now live in
+  `src/build123d_mcp/skills/b123d-modeling/references/heavy-builds.md`; the body keeps the
+  failure signature that selects them and one pointer. The Defeaturing code block itself is no
+  longer duplicated — it stays only in `b123d-repair`, which the new file links as
+  `build123d://skill/repair`.
+- **Every bundled reference is now named by the body.** A routing block above Step 0 states
+  when to open `references/build123d-modeling.md` and `references/sketch-and-profiles.md`, and
+  Step 5 names `references/heavy-builds.md`, so `install_skill(target="openhands")` appends no
+  generated pointer list for this skill any more.
+- **Rules the agent already receives every turn are now a pointer in the body, not a restatement.**
+  `b123d-modeling/SKILL.md` repeated six things the server instructions (`_INSTRUCTIONS`) and
+  `default_prompt.md` already carry as always-on constraints: the library order, author-for-editability,
+  `measure()` after every boolean, the coincident-face rule, the pre-export `validate()` gate and the
+  `design_audit()` re-dimension check. A skill body is loaded on trigger, so restating an always-on rule
+  there buys nothing and costs tokens on the turn that matters most. Each is now one line naming the
+  system prompt as its authority. Only the modeling-specific consequence survives in the body — where a
+  rule has one, such as trusting `find_holes`' bore axis over a face center on a curved face. Knowledge
+  that was never in the system prompt moved instead of vanishing: the `validate()` PASS that `export()`
+  still rejects, and why, now sits in `references/heavy-builds.md`. The body drops to 389 lines / 23.8 kB.
+  The trade-off is explicit: a skill installed somewhere without these system prompt rules — a bare
+  `claude` target, say — no longer receives the gates from the body, and must get them from the server
+  instructions instead.
+- **`build123d://quickref` states the real `extrude()` signature**, including `until=` and
+  `target=` (a stopped extrusion that never reaches its target is a `ValueError`, not a
+  no-op), and exercises face-extrusion in both the builder and the algebra form.
+
+### Fixed
+
+- `references/sketch-and-profiles.md` told the agent to open a `.dxf` in the `viewer` tool.
+  This server exposes no `viewer` tool — the live viewer is a session-shape broadcast started
+  by `--viewer-socket`, and it cannot read a file — so the instruction was a dead link. It now
+  names the two real exits: `export(path, "dxf", object_name=...)`, and `ExportDXF` inside
+  `execute()` when named per-operation layers are required, with the warning that a relative
+  path there resolves against the server's working directory, not the project's.
+
 ### Removed
 
+- `src/build123d_mcp/skills/b123d-modeling/references/extrude-revolve.md`. Line by line it
+  restated `build123d://quickref`, which is test-guarded (`tests/test_quickref.py` runs every
+  labelled section against a live session); the reference copy of the same API was not, so it
+  had already drifted — its `extrude()` signature omitted `until` and `target`.
 - `src/build123d_mcp/skills/b123d-rules/` and the `build123d://skill/rules` resource.
   The always-on hard rules it carried — the spec gate, geometry only through MCP tools,
   verify before render, the export order — belong in the agent's system prompt, where

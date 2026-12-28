@@ -25,18 +25,25 @@ canonical source file is available.
 > `from OCP.X import ...`, write `from nanocct.X import ...`; `version()` shows which
 > build123d you have.
 
+**Open a reference only when its situation is yours** — none is a prerequisite read:
+
+- `references/build123d-modeling.md` — a selection or placement misbehaves (a fillet silently
+  skips its edge, `align` / `.located()` parks a primitive in the wrong place, a selector
+  index moved after a rebuild), or a result passes `validate()` yet isn't the shape you asked
+  for: loft drift, a cone point where a rounded cap was intended, a boolean that silently
+  returns nothing, a seam read as a crack.
+- `references/sketch-and-profiles.md` — the part begins as a 2D profile (plate, gasket, blank,
+  laser/waterjet cut), or a shop needs a DXF with named per-operation layers.
+- `references/heavy-builds.md` — an `execute()` step will not fit the timeout, or the edit
+  targets exactly one face (Step 5).
+
 ## Step 0 — Start the session
 
 1. `reset()`, then `execute("from build123d import *")`.
 2. Read the `build123d://quickref` resource before writing build code — it has
    accurate API syntax for the current build123d version.
-3. If the part uses a standard or repeated component — a bearing, fastener, shaft,
-   seal, bracket — call `search_library("keyword")` first (Chinese keywords such as
-   轴承 work when the library tags them) and `load_part()` on a hit; its parameters are
-   the project's own convention. Only on a miss read `build123d://bd_warehouse` and
-   probe catalogue sizes before scripting, and hand-build from primitives if that misses
-   too. When the user asked for a standalone deliverable (an importable script, a STEP
-   file), write plain build123d code instead of relying on either library.
+3. For a standard or repeated component, keep the library order the system prompt sets:
+   `search_library("keyword")` → `build123d://bd_warehouse` → hand-built primitives.
 
 ## Step 1 — Extract the spec before modeling
 
@@ -86,23 +93,12 @@ views disagreeing — ask the user which value to use. Do not guess silently.
   `show(part, "part")`. `show()` prints volume and face count immediately,
   confirming the shape is non-empty.
 
-**Author for editability — a design to edit, not a shape to render.** A
-syntactically valid script that hard-codes every number is a *shape*, not a
-*design*: no one can change the hole spacing without rebuilding from scratch.
-Follow the design-state conventions (Arko-T §4.3) so an edit is a one-number
-change:
-
-- **Named parameter block at the top, with units** — `plate_thickness = 5.0  # mm`
-  — never inline magic constants.
-- **Consistent construction order** — base sketch/solid/shell or cored body →
-  secondary features (holes, ribs, pockets) → finishing (fillets, chamfers).
-- **Canonical feature idioms** so a feature name maps to the obvious construction
-  pattern; reuse the same idiom for the same feature.
-- **Derive coordinates from parameters** (expressions / references / selectors),
-  not hand-computed magic positions — so moving one datum moves everything bound
-  to it. See `build123d://quickref` Pattern 3 for a worked example.
-
-Finish by running `design_audit()` (Step 6) to prove the parameters are robust.
+**Author for editability — a design to edit, not a shape to render.** Apply the system prompt's
+design-state conventions (Arko-T §4.3): named parameters *with units* at the top instead of inline
+magic constants, the base sketch/solid/shell or cored body before secondary features and finishing,
+one canonical idiom per feature name, and coordinates derived from parameters, so moving one datum
+moves what depends on it — `build123d://quickref` Pattern 3 is the worked example. Step 6's
+`design_audit()` is what proves the parameters actually hold.
 
 ## Step 2A — Choose the body family before detailing
 
@@ -210,9 +206,6 @@ tool calls, use `diff_step(old="before", new="after")`,
 shape (default: current shape); `measure`/`clearance`/`cross_sections` stay bounded on
 large shapes. The standalone MCP tools remain for one-shot queries.
 
-- **After every boolean (`-`, `+`, `&`) call `measure()`** and check
-  `topology.faces` changed. Unchanged face/edge counts mean the boolean
-  silently failed.
 - Check the bounding box against the drawing envelope, and the face-type
   inventory against the features: each plain drilled hole contributes one
   cylinder face whose diameter must match the callout (Ø6.6 hole → 6.6 mm
@@ -222,24 +215,17 @@ large shapes. The standalone MCP tools remain for one-shot queries.
 - Render only after `measure()` agrees with the spec:
   `render_view(save_to="/tmp/part.png")`, then show /tmp/part.png to the user.
   Use `clip_plane`/`clip_at` to reveal internal features.
-- Assemblies: use the MCP `compare(a="a", b="b", kind="fit")` tool for fit
-  (apart / touching / containing / interpenetrating, with volumes), and
-  `compare(a="a", b="b", kind="align", axis="Z", mode="flush")` for
-  flush/concentric checks. Inside `execute()`, the lower-level Python helpers
-  `clearance(a, b)` and `align_check(a, b)` remain available for branching in
-  code. Connect parts with Joints (RigidJoint / RevoluteJoint / …) rather than
-  raw `.move()` — see `build123d://quickref`.
+- Assemblies: the MCP `compare(a="a", b="b", kind="fit")` tool reports apart / touching / containing
+  / interpenetrating with volumes, and `kind="align", axis="Z", mode="flush"` checks flush or
+  concentric faces. Connect parts with Joints (RigidJoint / RevoluteJoint / …), not raw `.move()`.
 - Editing an imported reference: use `inspect_features(target="input")` to
   inspect features and `diff_step(old="input", new="edited", render=True)` to
   report adapted/orphaned/new features, measures, and unclaimed analytic face
   offsets or tangential moves. Confirm requested dimensions, protected interfaces
   and validity. Analytic face descriptors do not compare trim contours.
-- Use `find_holes`' bore axis for holes on curved or BSpline faces. Face centers
-  and bounding-box centers can be off-axis; an apparent "already at target"
-  result is a prompt to re-measure against the axis.
-- Avoid large point grids with `is_inside()` on big solids. They are slow and can
-  hit the operation timeout; prefer `cross_sections()` or a targeted clipped
-  render for interiors.
+- The system prompt's geometry gotchas apply here; one has a modeling-specific consequence. When you
+  place a hole on a curved or BSpline face, trust `find_holes`' bore axis, not a face center or a
+  bounding-box center — an apparent "already at target" reading is the cue to re-measure against it.
 
 ### Dominant-form correction after the first valid render
 
@@ -311,115 +297,21 @@ heavy step into smaller `execute()` calls (build up incrementally — a timed-ou
 is dropped, not the session) and/or raise the ceiling with `--exec-timeout N` or
 `BUILD123D_EXEC_TIMEOUT=N` (this also extends the import budget for heavy STEP files).
 
-For additive edits, avoid exactly coincident faces: they often do not fuse into a
-clean solid. Interpenetrate slightly, bury the added feature into the base, or
-extend-and-trim with one planar cut. For imported solids, prefer targeted solid
-repair over broad shape healing; global healing can reorient faces or collapse
-volume. When a validity/export failure has a recognizable topology pattern,
-call `repair_advice(error_text=..., goal=..., context=...)` before writing the
-repair code. It returns generic recipes and stop conditions for the agent to
-implement explicitly in `execute()`, rather than silently mutating the B-rep.
-For an edit to a boss with a central bore, call `find_bored_bosses()` first to
-enumerate plausible bore/cap candidates and detect split cap faces before
-choosing a construction method.
+For additive edits the system prompt's coincident-face rule applies; `references/heavy-builds.md`
+says why it fails. For a boss with a central bore, call `find_bored_bosses()` first — it enumerates
+bore/cap candidates and detects split cap faces before you choose a construction. When a
+validity/export failure has a recognizable topology pattern, call `repair_advice()` with the gate
+text, your goal and the surrounding context before writing the repair code; it returns generic
+recipes and stop conditions for the agent to implement explicitly in `execute()`, rather than
+silently mutating the B-rep.
 
-**Extending a boss, or relocating any planar/annular face along its own normal
-(raising a bore's counterbore opening, moving a shoulder) is a common instance
-of this trap, with a better fix than interpenetrating.** These features have a
-constant cross-section at the join, so unioning a new cylinder, tube or ring
-on top — butt-joined or buried with overlap — often leaves the old face stuck
-as a duplicate internal face the fuse won't dissolve (`validate()` FAILs with
-"N mesh non-manifold edge(s) — faces meet >2-ways", the two pieces stay
-separate solids, or a `validate()` PASS is followed by an `export()` failure
-after the STEP round-trip re-checks orientation on the old face's remnants).
-If `find_bored_bosses()` reports a single complete cap face, extrude the
-feature's *own* face instead of adding a separately-built
-primitive — a face extruded from the part's own boundary shares the exact
-underlying geometry, so a follow-up fuse dissolves it cleanly where a
-coincidentally-matching new primitive would not, even when it's positioned to
-match exactly:
-
-If the cap is split across multiple faces, do **not** extrude one face and then
-try to sew the damaged result. Build an explicit full-profile extension/sleeve
-from the measured bore axis and opening plane, fuse with small overlap, and
-re-cut the central bore continuously through old plus new material. This is the
-same generic pattern returned by `repair_advice()` as
-`split_bored_boss_extension`.
-
-If the boss/annular edit still fails, pass the gate text and edit goal to
-`repair_advice()`. The `split_bored_boss_extension` and
-`export_roundtrip_sliver_cleanup` recipes capture the safer fallback: measure
-the true feature axis, build an explicit full-profile extension, recut the bore
-continuously, then remove only near-zero old-plane slivers if the written STEP
-roundtrip exposes them.
-
-- **One-sided** (extend/relocate toward a target on one end only — the more
-  common case): `BRepFeat_MakePrism` turns the face into a prism *feature*
-  that extends the existing topology in place, so there is no second solid to
-  fuse at all. Take the direction from the seat's own normal — never hardcode
-  an axis, since a boss off the part's dominant axis (tilted, horizontal, on a
-  cast body) needs its own direction, and a wrong one silently collapses the
-  result to zero volume with `IsDone()` still True:
-
-  ```python
-  from OCP.BRepFeat import BRepFeat_MakePrism
-  from OCP.gp import gp_Dir
-  # seat = the planar face to move (an annulus if it rims a bore or coaxial hole)
-  n = seat.normal_at(seat.center())
-  mk = BRepFeat_MakePrism(part.wrapped, seat.wrapped, seat.wrapped, gp_Dir(n.X, n.Y, n.Z), 1, True)
-  mk.Perform(delta)  # delta = distance to move along the axis
-  if not mk.IsDone():
-      raise RuntimeError("BRepFeat_MakePrism failed — seat face may not belong to part's topology")
-  extended = Solid(mk.Shape())
-  ```
-
-- **Symmetric** (both ends of a boss grow by the same total amount): no raw
-  OCCT needed — `extrude()` each end-cap face along its own normal by half the
-  total growth, then fuse both onto the same running result (fusing the
-  second extension onto the original `part` instead of the already-extended
-  result would silently discard the first end's growth):
-
-  ```python
-  half = delta / 2   # delta = TOTAL growth; each end grows by half
-  top_ext = extrude(top_seat, amount=half)       # top_seat, bottom_seat = the boss's two end-cap faces
-  bottom_ext = extrude(bottom_seat, amount=half)
-  extended = part.fuse(top_ext).fuse(bottom_ext)
-  ```
-
-Either way, extruding the actual face preserves the exact cross-section — a
-coaxial bore or hole extends along with the OD — so verify by re-measuring the
-moved face's new position, not just that `validate()` passed; a `validate()`
-PASS on this construction can still fail the stricter `export()` round-trip
-check, which is the signal to switch from add-and-fuse to this technique if
-you haven't already.
-
-**Removing a small feature (a fillet, chamfer, or sliver) is the subtractive
-mirror of the same trap.** A boolean cut broad enough to reach the feature
-almost always removes more than the feature itself — the cutter's own profile
-rarely matches the feature's exact geometry, so it shaves material off
-adjacent faces too and can trigger unrelated topology merges elsewhere in the
-part. Defeature the exact face(s) instead — `BRepAlgoAPI_Defeaturing` removes
-only the named face and extends its neighbours to close the gap, changing
-nothing beyond the feature's own volume:
-
-```python
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Defeaturing
-df = BRepAlgoAPI_Defeaturing()
-df.SetShape(part.wrapped)
-df.AddFaceToRemove(bad_face.wrapped)   # bad_face = the fillet/chamfer face itself
-df.Build()
-solids = Compound(df.Shape()).solids()   # result is usually a compound; works on OCP 7 and 8
-assert len(solids) == 1, "defeaturing did not return one solid"
-removed = solids[0]
-```
-
-Verified on a boss with a root fillet: a broad annular cut removed **13×** the
-fillet's own volume (it also shaved the adjacent straight boss wall) and grew
-the face count; defeaturing the exact torus face removed only the fillet's
-volume and *reduced* the face count, since the neighbouring faces extend and
-merge instead of adding new ones. If the volume delta from a cut is much
-larger than the feature you meant to remove, that mismatch is the signal to
-switch to this technique, not to trim the cutter's dimensions further.
+**When the edit targets exactly one face** — growing or relocating a boss or an annular
+seat along its own normal, or deleting a single fillet, chamfer or sliver — a separately
+built primitive or a broad cutter usually leaves the old face behind as a duplicate
+internal face the fuse will not dissolve. `references/heavy-builds.md` carries the
+face-based recipes (`BRepFeat_MakePrism` for one-sided growth, symmetric `extrude()` on
+both caps, `BRepAlgoAPI_Defeaturing` for removal), each with the failure signature that
+selects it; open it before hand-rolling raw OCCT for those cases.
 
 Only if a single unavoidable operation (IsoThread, a multi-body fillet, a very
 high-face-count boolean) still can't fit, drop out of the session for that one op:
@@ -434,20 +326,14 @@ high-face-count boolean) still can't fit, drop out of the session for that one o
 ## Step 6 — Finish
 
 1. Final `measure()` against the spec: envelope, volume sanity, hole inventory.
-2. **`validate("part")` before exporting.** A STEP/STL that is not a watertight,
-   manifold, single solid is rejected outright by strict CAD and mesh
-   consumers — no matter how close the geometry is.
-   A `FAIL` here almost always means the current shape is a leftover 2D sketch,
-   an open shell, an un-fused compound (`Part() + ...`), or a degenerate boolean
-   result; fix it and re-validate until it passes.
-   `validate()` runs the same exact mesh check as export — in-process for small
-   parts, out-of-process for large ones so it can't stall the session. A shape too
-   big to stitch even there comes back `mesh_check: "skipped"` with a "mesh not
-   verified" warning (not a silent pass) — treat that as a cue to test-export.
-   `export()` re-checks the written STEP and is the authoritative verdict, so an
-   occasional `validate()` PASS → `export()` warning is still expected on
-   coincident faces, near-tangent joins, or a huge imported B-rep; test-export to
-   a throwaway path before finalizing.
+2. **`validate("part")` before exporting** — the gate is in the system prompt; what the tool adds
+   is diagnosis. A `FAIL` here almost always means the current shape is a leftover 2D sketch, an
+   open shell, an un-fused compound (`Part() + ...`), or a degenerate boolean result; fix it and
+   re-validate until it passes. `validate()` runs the same exact mesh check as export — in-process
+   for small parts, out-of-process for large ones so it can't stall the session — so a shape too
+   big to stitch even there returns `mesh_check: "skipped"` with a "mesh not verified" warning
+   instead of a silent pass. Either way, test-export to a throwaway path before finalizing:
+   `export()` re-checks the written STEP and is the authoritative verdict.
 3. `export("part.step", "step", object_name="part")` — STEP for CAD interchange,
    STL for printing. If the project slices with
    [estampo](https://github.com/estampo/estampo) (`estampo.toml` present),
@@ -471,11 +357,9 @@ high-face-count boolean) still can't fit, drop out of the session for that one o
    `scripts/<part>.py`: the parameter block, the build steps, and the export
    call. Follow the project's existing script layout, and pick a non-colliding
    name if one exists. The part should live in version control as code, not
-   only as a STEP artifact. Keep dimensions in a named parameter block at the
-   top (`plate_thickness = 5.0  # mm`), not inline literals — then
-   `design_audit()` can surface those parameters and perturb each ±10% to flag
-   *brittle* ones (a nudge that fails the validity gate), so you ship an
-   editable design, not just a valid shape.
+   only as a STEP artifact. Run `design_audit()` on that script and fix
+   anything it flags *brittle* — a deliverable you cannot re-dimension is only
+   a rendered shape.
 5. If the part will be FDM printed, run `analyze_printability("part")` and
    report overhangs / thin walls / bed-fit findings.
 6. For an engineering drawing of the finished part, switch to the b123d-drawing

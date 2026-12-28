@@ -51,7 +51,11 @@ show(result, "gasket_profile")
 
 ## 导出 DXF
 
-`ExportDXF`（来自 build123d）把二维几何写入一个 `.dxf`：
+MCP 的出口是 `export("gasket.dxf", "dxf", object_name="gasket_profile")`——它写出一个已注册的
+二维草图，并把导出的包围盒与边数回显出来作为健全性检查。该格式不接受三维实体；先投影或取其面。
+
+需要按工序自定义图层时，在 `execute()` 里用 `ExportDXF`（来自 build123d）构建文件。请传绝对
+路径——相对路径是相对 MCP 服务器的工作目录解析的，不是项目目录：
 
 ```python
 from build123d import ExportDXF
@@ -61,7 +65,7 @@ exp.add_layer("CUT", line_weight=0.5)
 exp.add_layer("ENGRAVE", line_weight=0.25)
 exp.add_shape(profile, layer="CUT")
 exp.add_shape(mark, layer="ENGRAVE")
-exp.write("gasket.dxf")
+exp.write("/absolute/path/out/gasket.dxf")  # 绝不要只写一个相对文件名
 ```
 
 - 让每一个画出来的形状都留在 z=0 上、1:1、单位为毫米。从实体上取下的面位于该实体的
@@ -74,7 +78,8 @@ exp.write("gasket.dxf")
 - `measure()` 确认面积、包围盒和拓扑；每个切割轮廓都必须闭合。
 - `render_view(direction="top", projection="orthographic", save_to="tmp/gasket.png")`
   按车间阅读图纸的方式来画它——平面的、从上往下看。
-- 用 `viewer` 工具打开写出的 `.dxf`，检查图层和布局。曲线相互重叠或端点之间留有空隙，
+- 这里没有 DXF 阅读器：`export()` 会报告写出的包围盒与边数，拿它们和轮廓比对即可，图层和
+  布局到 CAM 软件里再看。曲线相互重叠或端点之间留有空隙，
   属于绘图错误，不是车间自行决定的事。
 
 改编自 text-to-cad（MIT，https://github.com/earthtojake/text-to-cad）。
