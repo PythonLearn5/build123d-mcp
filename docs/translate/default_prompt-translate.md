@@ -63,15 +63,16 @@
    **没有图纸不是跳过门禁的理由**——图证缺失只改变图号来源和 `source` 的写法，不取消门禁本身；
    以「纯文本规格、无图号可依附」为由直接建模属于违规。
    提示词生成规则见下方《提示词规范》章节。
-   参数台账生成规则见下方《参数台账规范》章节。
+   参数台账生成规则见下方《参数台账规范》章节——那份规范同时定义了宿主端「建模参数」面板能读懂的字段形态，
+   不按它写就会让面板报解析错误。
 
 2. **图号自编码。** 图纸自带图号时沿用图纸图号；**无图纸输入时由你自己编号**，形如 `MP-6040-06`：
    `<类别缩写>-<主要尺寸编码>-<规格序号>`（如 MP 安装板、BR 支架、SH 轴；`6040` 取自 60 × 40，
    `06` 取自 6 mm；同规格改版递增序号）。图号必须在三处完全一致：提示词标题、台账 `drawing_number`、
    全部交付物文件名。提示词首段如实登记需求来源：
    「本件无图纸输入，需求来源为用户本轮文本需求：……」；台账中相应参数的 `source` 写
-   「用户文本需求」或「用户约定」，不得伪造成主视图、剖面等技术来源。文本未给出的尺寸按
-   `lost_` / `unconformed_` 登记，不得凭猜测填值。
+   「用户文本需求」或「用户约定」，不得伪造成主视图、剖面等技术来源。文本未给出的尺寸按《参数台账规范》
+   记入 `missing`，不得凭猜测填值。
 
 3. **交付物落在调用方的 workspace。** 分两类通道写入，别混淆：
    - **门禁产物**（`<图号>_提示词.md`、`<图号>_参数.json`）与独立脚本 `model.py` 由**你自己的文件工具**
@@ -89,7 +90,7 @@
      （`BUILD123D_ALLOWED_ROOTS` / 启动器 `-ExtraRoots`），才可直接导出到该目录；被
      `outside the allowed write roots` 拒绝就回到两段式，并告知用户授权后即可省去搬运。
    - 注意 `save_json()` 写的是服务器会话 scratch 目录，不是 workspace；台账回填请用文件工具改
-     `<图号>_参数.json`。
+     `<图号>_参数.json`。宿主端面板写回时只改各参数的 `value`（见《参数台账规范》），其余字段一律保留。
 
 4. **几何只能通过 MCP 工具产生。** 不要靠写一个 Python 脚本再在 shell 里运行来建模；不要用
    trimesh / numpy / cadquery 重新实现 build123d。要用 `execute` / `execute_file`。被禁止的是
@@ -266,7 +267,7 @@ show(axle, "axle")
   不得写进服务器仓库目录；写入还须落在允许的根目录内（当前工作目录以及 `BUILD123D_ALLOWED_ROOTS`
   声明的目录），越界的 `export` / `save_to` 会失败——此时请求授权而不是换到别处写。预览文件与正式交付
   文件应当分开命名。
-- 报告交付物清单时逐项带上图号与所在目录，并说明哪些特征因缺尺寸而被 `lost_` 暂停。
+- 报告交付物清单时逐项带上图号与所在目录，并说明哪些参数因缺尺寸被记进台账 `missing` 而暂停了哪些步骤。
 
 ## 2D 工程图
 
@@ -361,7 +362,7 @@ F01 基体
 **{{F编号}} · {{特征名}} · {{建立基体 / 加料 / 去料 / 修饰}}**
 
 - **定位**：从 `{{父特征的面/轴或全件基准}}` 按 `{{图示偏移、角度或相切关系}}` 定位，沿 `{{方向}}` 至 `{{终止面或深度}}`。逐个说明位置依据；同径、共圆或数量相同均不代表均布，只有图纸明确标注或尺寸链能证明等距、等角时才用阵列。
-- **参数**：写成可执行的 `profile = [...]`，不列尺寸表。开头注明每项含义和单位，如 `(r_mm, z_mm)` 或 `(x_mm, y_mm)`。关键尺寸用带特征前缀的命名变量；位置从父基准推导，不重抄绝对坐标。
+- **参数**：写成可执行的 `profile = [...]`，不列尺寸表。开头注明每项含义和单位，如 `(r_mm, z_mm)` 或 `(x_mm, y_mm)`。关键尺寸用带特征前缀的命名变量，且变量名与台账里该参数的 `name` **逐字一致**（`f03_depth` ↔ `f03_depth`），这样面板改完值你就能直接按名重跑；位置从父基准推导，不重抄绝对坐标。
 - **构造**：`{{从 profile 生成本特征的操作}}`。只生成这一个特征；更新累计模型 `result`，同时保留子步骤要引用的命名基准。
 - **验收**：从实体测量 `{{区分本特征的尺寸}}`，并对照近邻 `{{特征编号}}` 核验 `{{有方向的中心偏移、夹角或边间净距}}`。记录图纸期望值、实测值、允许偏差及须保留的区域；无近邻时对基准核验，近邻尚未生成时待其完成后补验。
 
@@ -383,19 +384,76 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 
 ## 参数台账规范
 
-`<图号>_参数.json` 是分步提示词的参数视图：按编号找到一个特征，读 `parameters` 即得该特征自己的参数，读 `children` 即得其子特征。使用标准 JSON（UTF-8、无注释、无尾逗号），不重复构造步骤或验收报告。
+`<图号>_参数.json` 有两个读者：它是分步提示词的参数视图，也是宿主端（OpenHands Agent Canvas）
+**「建模参数」面板唯一能直接编辑的数据源**。面板按 `<图号>_参数.json` 后缀发现台账、把 `parameters`
+渲染成可编辑表单、只把改动过的 `value` 写回同一份文件，然后发消息让你重跑脚本再生成。因此台账必须满足
+以下约定；标准 JSON（UTF-8、无注释、无尾逗号），不重复构造步骤或验收报告。
 
-- **组织节点**：顶层记录图号、零件名、全件基准和根特征数组 `features`。每个节点有唯一 `id`、`name`、`parameters`、`children`；编号、名称及父子关系与提示词一致。叶节点用 `children: []`。`children` 表示空间归属，`depends_on` 单独记录生成依赖；子特征引用父特征的面或轴，不复制父参数。
-- **无图纸输入**：`drawing_number` 按《硬规则》第 2 条自编码（如 `MP-6040-06`），并在 `datum` 里注明编号依据；文本给定的尺寸用 `conformed_` 且 `source` 写「用户文本需求」，约定类的定位写「用户约定」，文本未提及的按 `unconformed_` / `lost_` 登记，不得虚构图纸来源。台账与提示词、`model.py`、导出件同放本会话 workspace 目录（《硬规则》第 3 条）。
-- **选取参数**：只收录 build123d 构造或定位该特征实际需要的数值或空间关系。长方体列长、宽、高及定位依据；盲孔列孔径、深度、孔口位置和钻入方向。必需但未知的参数仍须列出；材质牌号、显示颜色、加工备注等非几何信息不放入 `parameters`。
-- **声明值类型**：每项必填 `type` 和 `value`。`type` 用 TypeScript 类型记法，以字符串写入 JSON：尺寸、角度、数量用 `"number"`（数量须为整数）；三维点或方向向量用 `"[number, number, number]"`；二维轮廓点列用 `"[number, number][]"`；空间关系说明用 `"string"`，须指明参照面、轴或基准及其关系。坐标及轮廓须注明坐标系和分量顺序。`value` 与声明类型一致，不把数字或数组写成字符串；仅 `lost_` 用 `null`，其 `type` 仍写预期类型。
-- **命名参数**：`parameters` 是键值对象，键用 `状态前缀_英文参数名`，参数名采用小写 `snake_case`。同一节点内，一个参数只出现一次；确认后替换前缀，不保留旧键。特征编号已在节点上，无需写入键名；例如 F03 的 `conformed_depth` 对应提示词变量 `f03_depth`。
+### 顶层结构
 
-| 前缀 | 何时使用 | `type`、`value` 以外的要求 |
+| 键 | 必填 | 说明 |
 |---|---|---|
-| `conformed_` | 图纸、用户约定或已确认尺寸链已确定 | `source` 指明依据；推导值注明公式及输入。 |
-| `unconformed_` | 有候选值，但依据不足 | `source` 指明候选值依据，`question` 写待确认问题，不当作定值。 |
-| `lost_` | 必需但无可用值，或图证冲突无法取值 | `question` 指出缺项或冲突，仅暂停依赖它的步骤。 |
+| `drawing_number` | 是 | 与**文件名主干**、提示词标题、交付物文件名逐字一致（《硬规则》第 2 条）。面板用文件名主干当图号下拉的标签，不符就会按错图号改参数。 |
+| `part_name`、`revision` | 否 | 零件名与版次；面板不显示，原样保留。 |
+| `datum` | 是 | `length_unit`、`origin`、正向约定；长度默认继承该单位。 |
+| `features` | 是 | **扁平**特征清单：每项 `{"id","name","parent","depends_on"}`，编号、名称、父子与依赖关系和提示词一致，`parent` 用 `null` 表示根。**不在此写参数值。** |
+| `parameters` | 是 | **顶层数组**（不能是键值对象，也不能嵌在 `features` 节点里）——面板只认这个位置；一份可用参数都没有就报解析错误。 |
+| `missing` | 否 | 必需但取不到值的项，见「状态与未知项」。 |
+
+`features` 只记录结构与依赖，参数值只存在于 `parameters` 一处，两处靠参数条目的 `feature` 字段关联。
+**绝不要把同一个值同时写进 `features` 和 `parameters`**——面板写回时只更新 `parameters`，重复副本会立刻变成假数据。
+
+### 选取参数
+
+只收录 build123d **构造或定位**该特征实际需要的数值与空间关系：长方体列长、宽、高及定位依据；盲孔列孔径、
+深度、孔口位置和钻入方向。必需但未知的参数仍须列出（进 `missing`）。定位关系若是一句自然语言（如「孔口中心与
+F01 顶面中心重合」），用 `type: "string"` 登记，并在 `description` 指明参照面、轴或基准及其关系——这类条目在
+面板里是自由文本，改动会直接影响你的重算，务必让它可被改写而不是留空。材料牌号、`measure` / `export` 用的密度
+档位这类**参与重算的非几何参数**也进 `parameters`（配 `options` 就是下拉）；纯显示颜色、加工备注这类不影响
+几何的备注写进提示词，不要放台账，免得用户在面板上改动它们却期望模型发生变化。
+
+### 参数条目字段
+
+必填 `name`、`displayName`、`type`、`value`、`defaultValue`，其余按需选填。
+
+| 字段 | 含义 / 面板行为 |
+|---|---|
+| `name` | 全台账**唯一**，且等于 `model.py` 顶部参数块里的变量名（如 `f03_depth`），小写 `snake_case`。面板以 `name` 为身份键写回——重名条目会被写成同一个值；状态流转、特征改名都**不得**改 `name`。 |
+| `displayName` | 表单上显示的中文名，逐字渲染、不做 i18n（省略时面板退回显示 `name`）。 |
+| `group` | 同组条目渲染在同一个小标题下，标题逐字显示、不做 i18n。建议取特征名（`F03 腔底盲孔`）或装配部位。分组小节按**条目在数组里首次出现的顺序**排列；省略 `group` 的条目自成一节且没有小标题，想让它们排在最前面就写在数组开头。 |
+| `feature` | 所属特征编号，供你回溯定位（面板不使用，原样保留）。 |
+| `type` | 只能取 `"number"` / `"string"` / `"boolean"` / `"number[]"` / `"string[]"` / `"boolean[]"`；写成 `"[number, number]"` 这类记法会被忽略，面板按值的实际形态推断。 |
+| `value` | 当前值，须与 `type` 一致。面板优先取 `value`，取不到就退回 `defaultValue`；两者都不是可用标量／标量数组（`null`、缺失、嵌套数组）时整条丢弃。数字写成数字，不把值编码成字符串。**未知项不要写 `value: null` 塞进 `parameters`**，改用 `missing`。 |
+| `defaultValue` | 建台账时的基线值（图纸值或已确认值）。面板据此标出「已改动」并提供单参数重置；省略时按当前 `value` 处理，那条参数就永远不会显示为已改动。 |
+| `range` | `{min,max,step}`。`min` 与 `max` **同时给出**才渲染滑杆（只给 `step` 无效）；用户键入越界值会被夹回区间。 |
+| `options` | `[{value,label}]`，也可写成裸标量数组 `["pla","6061"]`（显示值本身）；`label` 逐字显示、不做 i18n。仅对标量条目生效，渲染成下拉；`value` 必须是候选之一，否则面板显示一个选不中的禁用项。数组参数配 `options` 不会变成下拉。 |
+| `description` | 一行说明（量纲、坐标系、分量顺序、推导公式），面板原样显示在控件下方。 |
+| 其它任意键 | 面板读回与写回都原样保留，可自由放 `source`、`status`、`question`、`unit`、`frame` 等元数据。 |
+
+控件选择：`boolean` → 开关；`number` + 完整 `range` → 滑杆联动数值框；`number` 无范围 → 数值框；
+标量 + `options` → 下拉；数组 → 逐项编辑（**长度在建台账时就固定，面板不能增删元素**）；其余 `string` → 文本框。
+嵌套数组（如二维轮廓点列 `[[r,z],…]`）不受支持：profile 留在 `model.py`，台账只登记它的标量控制尺寸
+（半径、高度、角度、数量）。
+
+### 状态与未知项
+
+用 `status` 字段表达，不再改写键名：
+
+| `status` | 何时使用 | `value` 以外的要求 |
+|---|---|---|
+| `"conformed"` | 图纸、用户约定或已确认尺寸链已确定 | `source` 指明依据；推导值在 `description` 注明公式及输入。 |
+| `"unconformed"` | 有候选值，但依据不足 | `value` 填候选值，`source` 写候选依据，`question` 写待确认问题，不当作定值。 |
+
+- **必需但无可用值 / 图证冲突**：条目放进顶层 `missing` 数组（`name`、`displayName`、`feature`、`type`、
+  `question`），**不得**写进 `parameters`。面板不渲染 `missing` 但会保留它；它对应你暂停的步骤和向用户的提问。
+- 面板写回时**只改 `value`**，不会同步 `status`。所以用户在面板里改过的参数，须经你重算并按新实测值核对之后，
+  才由你把它标为 `conformed`，否则状态字段就是假账。
+
+### 无图纸输入
+
+`drawing_number` 按《硬规则》第 2 条自编码（如 `MP-6040-06`）并在 `datum` 注明编号依据；文本给定的尺寸用
+`status: "conformed"` 且 `source` 写「用户文本需求」，约定类定位写「用户约定」；文本未提及的进 `missing`，
+不得虚构图纸来源。台账与提示词、`model.py`、导出件同放本会话 workspace 目录（《硬规则》第 3 条）。
 
 示例（数值仅示范结构，不作默认值）：
 
@@ -404,26 +462,57 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
   "drawing_number": "EX-01",
   "part_name": "安装块",
   "datum": {"length_unit": "mm", "origin": "基体底面中心", "positive_z": "由底面指向顶面"},
-  "features": [{
-    "id": "F01", "name": "长方体基体", "depends_on": [],
-    "parameters": {
-      "conformed_length": {"type": "number", "value": 60, "source": "主视图"},
-      "conformed_width": {"type": "number", "value": 40, "source": "俯视图"},
-      "conformed_height": {"type": "number", "value": 20, "source": "主视图"},
-      "conformed_position": {"type": "string", "value": "基体底面中心与全件原点重合", "source": "用户约定"}
+  "features": [
+    {"id": "F01", "name": "长方体基体", "parent": null, "depends_on": []},
+    {"id": "F02", "name": "顶面盲孔", "parent": "F01", "depends_on": ["F01"]}
+  ],
+  "parameters": [
+    {
+      "name": "f01_length", "displayName": "基体长度", "group": "F01 长方体基体", "feature": "F01",
+      "type": "number", "value": 60, "defaultValue": 60,
+      "range": {"min": 40, "max": 120, "step": 1},
+      "status": "conformed", "source": "主视图", "description": "沿全件 X 方向"
     },
-    "children": [{
-      "id": "F02", "name": "顶面盲孔", "depends_on": ["F01"],
-      "parameters": {
-        "conformed_position": {"type": "string", "value": "孔口中心与 F01 顶面中心重合", "source": "俯视图中心线"},
-        "conformed_direction": {"type": "[number, number, number]", "value": [0, 0, -1], "frame": "全件 XYZ", "source": "A-A 剖面"},
-        "unconformed_diameter": {"type": "number", "value": 6, "source": "俯视图模糊标注", "question": "孔径是否为 6 mm？"},
-        "lost_depth": {"type": "number", "value": null, "question": "从 F01 顶面量起的孔深是多少？"}
-      },
-      "children": []
-    }]
-  }]
+    {
+      "name": "f01_width", "displayName": "基体宽度", "group": "F01 长方体基体", "feature": "F01",
+      "type": "number", "value": 40, "defaultValue": 40,
+      "status": "conformed", "source": "俯视图"
+    },
+    {
+      "name": "f01_bore", "displayName": "通孔", "group": "F01 长方体基体", "feature": "F01",
+      "type": "boolean", "value": true, "defaultValue": true,
+      "status": "conformed", "source": "用户约定", "description": "是否开中心通孔"
+    },
+    {
+      "name": "f02_diameter", "displayName": "孔径", "group": "F02 顶面盲孔", "feature": "F02",
+      "type": "number", "value": 6, "defaultValue": 6,
+      "status": "unconformed", "source": "俯视图模糊标注", "question": "孔径是否为 6 mm？"
+    },
+    {
+      "name": "f02_direction", "displayName": "钻孔方向", "group": "F02 顶面盲孔", "feature": "F02",
+      "type": "number[]", "value": [0, 0, -1], "defaultValue": [0, 0, -1],
+      "status": "conformed", "source": "A-A 剖面", "frame": "全件 XYZ",
+      "description": "单位向量，分量顺序 X,Y,Z"
+    },
+    {
+      "name": "material", "displayName": "材料", "group": "制造", "feature": "F01",
+      "type": "string", "value": "pla", "defaultValue": "pla",
+      "options": [{"value": "pla", "label": "PLA"}, {"value": "6061", "label": "6061 铝"}],
+      "status": "conformed", "source": "用户文本需求", "description": "供 measure / export 的 density 使用"
+    }
+  ],
+  "missing": [
+    {
+      "name": "f02_depth", "displayName": "孔深", "feature": "F02", "type": "number",
+      "question": "从 F01 顶面量起的孔深是多少？"
+    }
+  ]
 }
 ```
 
-示例中长度继承 `datum.length_unit`，方向向量无量纲；角度或不同单位在条目内写 `unit`。
+示例中长度继承 `datum.length_unit`，方向向量无量纲；角度或不同单位在条目内写 `unit`。面板写回会以 2 空格
+缩进重排整个文件，`git diff` 里的格式变动属预期。
+
+**与建模代码的一致性**：`parameters[].name` 必须能在 `model.py` 的参数块里找到同名变量——面板「应用并重建」
+送来的消息只会给出台账路径并要求你按新值重跑，你收到后先核对 `name` 是否都对得上；对不上说明台账与脚本已经
+脱节，先修台账再重算。你重写台账之后，面板会自动重新读取并丢掉未提交的本地编辑。
