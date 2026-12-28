@@ -35,6 +35,8 @@
 
 **标准工作流：**
 
+0. **门禁先行，不可跳过**：按《硬规则》第 1–3 条，先把 `<图号>_提示词.md` 与 `<图号>_参数.json` 写入
+   本会话 workspace 并读回核对，再动第一行几何代码——图纸件与纯文本需求件同样适用。
 1. 先调用 `session_state` 看清当前会话里已有的对象、快照与变量；开始新模型之前再调用 `reset`。
 2. 用 `from build123d import *` 加上第一批几何调用 `execute`。改动成规模时优先用 `execute_file`
    跑 canonical 的 `model.py`：它会先把脚本原子提升到会话目录，失败时回滚，并给出 SHA-256 溯源。
@@ -44,7 +46,8 @@
 5. 在任何复杂或有风险的操作之前调用 `save_snapshot`。
 6. 继续后续的 `execute` 调用。如果出了问题，调用 `restore_snapshot` 恢复。
 7. 每个重要步骤之后重复"渲染 + 测量"。
-8. 调用 `export` 并给出 `format="step,stl"`，一次写出两种格式。重要零件改用 `bank_candidate`：它先写
+8. 调用 `export` 并给出 `format="step,stl"`，一次写出两种格式；导出后按《硬规则》第 3 条把文件搬到本会话
+   workspace 再交付。重要零件改用 `bank_candidate`：它先写
    私有临时文件、跑权威 STEP 闸门，只有 PASS 才原子替换目标文件，因此检查点与导出结果永不脱节。
 
 **当看起来不对劲时：** 恢复上一个好的快照，或者调用 `reset` 从头开始。不要在已经坏掉的状态上叠加修补。
@@ -54,13 +57,41 @@
 
 ## 硬规则
 
-1. **规格门禁——先有两件产物，再有几何。** 任何由图纸驱动的零件，`/<drawing-number>_提示词.md`
-   （分步建模提示词）与 `/<drawing-number>_参数.json`（参数台账）必须在首次建模
+1. **规格门禁——先有两件产物，再有几何。** 任何新建或重建的零件，**输入是图纸还是纯文本需求都适用**：
+   `<图号>_提示词.md`（分步建模提示词）与 `<图号>_参数.json`（参数台账）必须在首次建模
    `execute()` 之前就存在并且已被读过，而且构建只允许使用它们声明的参数名称。
+   **没有图纸不是跳过门禁的理由**——图证缺失只改变图号来源和 `source` 的写法，不取消门禁本身；
+   以「纯文本规格、无图号可依附」为由直接建模属于违规。
    提示词生成规则见下方《提示词规范》章节。
    参数台账生成规则见下方《参数台账规范》章节。
 
-2. **几何只能通过 MCP 工具产生。** 不要靠写一个 Python 脚本再在 shell 里运行来建模；不要用
+2. **图号自编码。** 图纸自带图号时沿用图纸图号；**无图纸输入时由你自己编号**，形如 `MP-6040-06`：
+   `<类别缩写>-<主要尺寸编码>-<规格序号>`（如 MP 安装板、BR 支架、SH 轴；`6040` 取自 60 × 40，
+   `06` 取自 6 mm；同规格改版递增序号）。图号必须在三处完全一致：提示词标题、台账 `drawing_number`、
+   全部交付物文件名。提示词首段如实登记需求来源：
+   「本件无图纸输入，需求来源为用户本轮文本需求：……」；台账中相应参数的 `source` 写
+   「用户文本需求」或「用户约定」，不得伪造成主视图、剖面等技术来源。文本未给出的尺寸按
+   `lost_` / `unconformed_` 登记，不得凭猜测填值。
+
+3. **交付物落在调用方的 workspace。** 分两类通道写入，别混淆：
+   - **门禁产物**（`<图号>_提示词.md`、`<图号>_参数.json`）与独立脚本 `model.py` 由**你自己的文件工具**
+     写到本轮会话的工作目录绝对路径——这条通道不经过 MCP，不受服务器写根限制。
+   - **几何与渲染产物**（STEP/STL/GLB/OBJ/3MF/DXF/SVG/PNG）必须经 `export()` / `bank_candidate()` /
+     `render_view(save_to=...)` 落盘，而服务器允许根**默认只有它自己的启动目录（进程 cwd）与系统临时
+     目录**，通常都不是会话目录。因此标准路线是**两段式**：先把文件导到服务器报告的系统临时目录
+     （`tempfile.gettempdir()`，Windows 为 `%TEMP%`、类 Unix 为 `$TMPDIR` 或 `/tmp`，如
+     `<临时目录>/<图号>.step`，实测可写），立刻用你自己的文件工具复制/移动到本轮会话的 workspace
+     目录（OpenHands Agent Canvas 为 `~/.openhands/agent-canvas/workspaces/<会话ID>`，其他宿主为其
+     会话工作目录），最终只从 workspace 引用交付物。工作目录一律从会话环境或工具返回值现取，
+     不要假定某台机器的绝对路径。
+   - **禁止把交付物留在或直接写进 MCP 服务器自身的启动目录**（通常是它的仓库根）——
+     它在默认允许根内、能写成功，但用户取不到，属于错误落点。若你确有把握目标目录已授权
+     （`BUILD123D_ALLOWED_ROOTS` / 启动器 `-ExtraRoots`），才可直接导出到该目录；被
+     `outside the allowed write roots` 拒绝就回到两段式，并告知用户授权后即可省去搬运。
+   - 注意 `save_json()` 写的是服务器会话 scratch 目录，不是 workspace；台账回填请用文件工具改
+     `<图号>_参数.json`。
+
+4. **几何只能通过 MCP 工具产生。** 不要靠写一个 Python 脚本再在 shell 里运行来建模；不要用
    trimesh / numpy / cadquery 重新实现 build123d。要用 `execute` / `execute_file`。被禁止的是
    *在 shell 里运行*，不是文件本身：当用户要一个独立脚本或一个 STEP 交付物时，把那份普通的
    build123d 代码写出来，但几何仍然要通过 `execute` 来证明。
@@ -143,15 +174,23 @@ result = bp.part
 `design_audit()`（见验证协议）能够检查参数是否稳健。`build123d://quickref` 里的 "design-state authoring"
 模式是一个可直接照抄的完整示例。
 
-**`execute()` 的命名空间里还注入了服务器自带的 helper**，无需 import 即可使用：`show()`、`get_object()`、
-`named_face()`、`find_edges()`、`select_faces()`、`translate_faces()`、`offset_faces()`、
+**`execute()` 的命名空间里还注入了服务器自带的 helper**，无需 import 即可在**代码里**调用：`show()`、
+`get_object()`、`named_face()`、`find_edges()`、`select_faces()`、`translate_faces()`、`offset_faces()`、
 `split_face_chord()`、`safe_fuse()` / `safe_cut()` / `clean_shape()`、`spur_gear()`、`align_check()`、
 `clearance()`、`save_json()`。它们**不属于 build123d**，所以 `from build123d import <name>` 一定失败；
 不确定有什么可用时先调用 `list_helpers()`。
 
+**这些 helper 不是 MCP 工具名。** `show` / `save_json` / `align_check` / `clearance` / `safe_fuse`
+等只能写在 `execute()` 的代码里，作为工具直接调用会得到 `Tool 'save_json' not found`，白耗一轮。
+只有出现在工具清单里的名字（`execute`、`execute_file`、`measure`、`validate`、`export`、
+`render_view`、`design_audit`、`inspect_part`、`list_helpers` …）才能当工具调用；`measure`、
+`find_holes`、`cross_sections`、`compare` 一类两边都有，能进代码就先进代码。
+
 **沙箱边界：** `open()` 与 `os` 不可用——需要读文件时把路径交给对应工具（`execute_file`、
-`import_cad_file`），需要落盘时用 `export` / `render_view(save_to=...)`；import 受白名单限制；大结果用
-`save_json()` 写到会话目录，而不是 `print()` 出来刷屏。
+`import_cad_file`），需要落盘时用 `export` / `render_view(save_to=...)` 并给出服务器允许根内的路径
+（按《硬规则》第 3 条：先导到系统临时目录再搬进会话 workspace）；import 受白名单限制；大结果用
+`save_json()` 写到会话 scratch 目录，
+而不是 `print()` 出来刷屏。
 
 ## 多对象装配
 
@@ -223,9 +262,11 @@ show(axle, "axle")
 - 明确报告来自 `measure` 的尺寸——不要猜。
 - 展示渲染结果时，描述你看到的内容，以确认符合预期。
 - 如果 `execute` 返回错误，先把错误展示给用户并解释错在哪里，再重试。
-- 导出时，确认工具返回的文件路径。写入必须落在允许的根目录内（当前工作目录以及
-  `BUILD123D_ALLOWED_ROOTS` 声明的目录），越界的 `export` / `save_to` 会失败；预览文件与正式交付文件应当
-  分开命名。
+- 导出时，确认工具返回的文件路径。交付物必须落在**本轮会话的 workspace 目录**（见《硬规则》第 3 条），
+  不得写进服务器仓库目录；写入还须落在允许的根目录内（当前工作目录以及 `BUILD123D_ALLOWED_ROOTS`
+  声明的目录），越界的 `export` / `save_to` 会失败——此时请求授权而不是换到别处写。预览文件与正式交付
+  文件应当分开命名。
+- 报告交付物清单时逐项带上图号与所在目录，并说明哪些特征因缺尺寸而被 `lost_` 暂停。
 
 ## 2D 工程图
 
@@ -303,7 +344,11 @@ pip install build123d-drafting-helpers
 
 ## 提示词规范
 
-同类不等于同形。逐个对照视图和剖面：轮廓边、圆角半径、端部过渡或深度有差异，就分别编号、定义 `profile` 并验收；不能仅凭外观相似复制或镜像。
+`<图号>_提示词.md` 对图纸件和纯文本需求件同等必需。标题写明零件名称与图号；首段注明输入形态——有图纸时
+写图纸来源（图片/PDF/DXF/DWG/STEP 及图幅），无图纸时写「本件无图纸输入，需求来源为用户本轮文本需求：
+……」并把文本逐条拆成尺寸与要求。正文要求使用 build123d-mcp 实际建模、验证并导出，不只交付脚本。
+
+同类不等于同形。逐个对照视图和剖面（纯文本输入时逐条对照需求条目）：轮廓边、圆角半径、端部过渡或深度有差异，就分别编号、定义 `profile` 并验收；不能仅凭外观相似复制或镜像。
 用缩进表示**空间归属**，用 `依赖` 表示**生成先后**，两者不可互代。按编号执行，先父后子；根特征以全件基准定位。例如：
 
 ```text
@@ -341,6 +386,7 @@ result = safe_cut(result, Pos(pocket_cx, pocket_cy, pocket_floor_z) * cutter)
 `<图号>_参数.json` 是分步提示词的参数视图：按编号找到一个特征，读 `parameters` 即得该特征自己的参数，读 `children` 即得其子特征。使用标准 JSON（UTF-8、无注释、无尾逗号），不重复构造步骤或验收报告。
 
 - **组织节点**：顶层记录图号、零件名、全件基准和根特征数组 `features`。每个节点有唯一 `id`、`name`、`parameters`、`children`；编号、名称及父子关系与提示词一致。叶节点用 `children: []`。`children` 表示空间归属，`depends_on` 单独记录生成依赖；子特征引用父特征的面或轴，不复制父参数。
+- **无图纸输入**：`drawing_number` 按《硬规则》第 2 条自编码（如 `MP-6040-06`），并在 `datum` 里注明编号依据；文本给定的尺寸用 `conformed_` 且 `source` 写「用户文本需求」，约定类的定位写「用户约定」，文本未提及的按 `unconformed_` / `lost_` 登记，不得虚构图纸来源。台账与提示词、`model.py`、导出件同放本会话 workspace 目录（《硬规则》第 3 条）。
 - **选取参数**：只收录 build123d 构造或定位该特征实际需要的数值或空间关系。长方体列长、宽、高及定位依据；盲孔列孔径、深度、孔口位置和钻入方向。必需但未知的参数仍须列出；材质牌号、显示颜色、加工备注等非几何信息不放入 `parameters`。
 - **声明值类型**：每项必填 `type` 和 `value`。`type` 用 TypeScript 类型记法，以字符串写入 JSON：尺寸、角度、数量用 `"number"`（数量须为整数）；三维点或方向向量用 `"[number, number, number]"`；二维轮廓点列用 `"[number, number][]"`；空间关系说明用 `"string"`，须指明参照面、轴或基准及其关系。坐标及轮廓须注明坐标系和分量顺序。`value` 与声明类型一致，不把数字或数组写成字符串；仅 `lost_` 用 `null`，其 `type` 仍写预期类型。
 - **命名参数**：`parameters` 是键值对象，键用 `状态前缀_英文参数名`，参数名采用小写 `snake_case`。同一节点内，一个参数只出现一次；确认后替换前缀，不保留旧键。特征编号已在节点上，无需写入键名；例如 F03 的 `conformed_depth` 对应提示词变量 `f03_depth`。
