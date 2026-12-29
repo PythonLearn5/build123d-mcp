@@ -1,6 +1,4 @@
 import math
-import re
-from pathlib import Path
 
 import pytest
 from build123d import Plane, Solid, export_step, import_step
@@ -118,17 +116,3 @@ def test_step_round_trip(fn, args, tmp_path):
     restored = import_step(path)
     assert _gate_report(restored)["passes_gate"] and len(restored.solids()) == 1
     assert restored.volume == pytest.approx(shape.volume, rel=1e-4)
-
-
-def test_published_recipes_in_default_worker():
-    from build123d_mcp.worker import WorkerSession
-
-    doc = Path(__file__).resolve().parents[1] / "docs" / "feature-generators.md"
-    recipes = re.findall(r"```python\n(.*?)\n```", doc.read_text(encoding="utf-8"), re.S)
-    assert len(recipes) == 3
-    worker = WorkerSession()
-    try:
-        for code in recipes:
-            assert "recipe_passed" in worker.execute(code + "\nprint('recipe_passed')")
-    finally:
-        worker._kill_worker()

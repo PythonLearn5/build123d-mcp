@@ -186,21 +186,6 @@ def test_overlay():
         render_overlay(scan, [], controls[:2] + [{"xy": (0, 20), "pixel": (50, 70)}])
 
 
-def test_worker_recipe():
-    import re
-    from pathlib import Path
-
-    from build123d_mcp.worker import WorkerSession
-
-    doc = Path(__file__).resolve().parents[1] / "docs" / "drawing-features.md"
-    (recipe,) = re.findall(r"```python\n(.*?)\n```", doc.read_text(encoding="utf-8"), re.S)
-    worker = WorkerSession()
-    try:
-        assert "fixture_passed" in worker.execute(recipe + "\nprint('fixture_passed')")
-    finally:
-        worker._kill_worker()
-
-
 def test_reject_crossed_profile_and_unresolved_holes():
     points = [(0, 0), (4, 3), (0, 3), (3, 0)]
     rows = [dict(META, kind="line", points=[p, q]) for p, q in zip(points, points[1:] + points[:1])]

@@ -10,8 +10,6 @@ build123d-mcp 提供完整的 3D CAD 建模工具链，涵盖从代码执行到�
 还可用 `--tools a,b,c` 只保留白名单内的工具，或 `--disable-tool-groups drawing` 整组摘除绘图工具
 （环境变量同名：`BUILD123D_TOOLS`、`BUILD123D_DISABLE_TOOL_GROUPS`），用于削减每请求的 schema 开销。
 
-[按图生成和复测异形孔](drawing-features.md)：解析线弧与相切圆角、逐孔刀体、截面尺寸检查、禁切区量规、局部齿带轮廓抽测和离线扫描叠图。
-
 ## 能力概览
 
 ```
@@ -31,13 +29,11 @@ build123d-mcp 提供完整的 3D CAD 建模工具链，涵盖从代码执行到�
 
 ## 1. 代码执行与会话
 
-`advanced_solid(kind, **parameters)`：在独立子进程生成变导程轴、斜齿轮、内齿圈、齿条、扭转叶片或曲面壳。蜂窝、立方点阵与 Gyroid 另走离线 STL 路线。见[配方、实测和资源预算](advanced-shapes.md)。
-
-开发者基准：[特殊形状样件、统一坐标契约与 STEP 回归](reference-parts.md)覆盖六件固定样件。它们用于验证生成结果，不是新增的 MCP 工具或通用零件生成器。
+`advanced_solid(kind, **parameters)`：在独立子进程生成变导程轴、斜齿轮、内齿圈、齿条、扭转叶片或曲面壳。蜂窝、立方点阵与 Gyroid 另走离线 STL 路线。
 
 ### execute(code)
 
-[参数化特征配方](feature-generators.md)：键槽、环槽、阶梯孔、多边形腔、三角筋、恒导程凸棱/开槽轴、同轴方圆过渡管，均在 `execute()` 中直接调用。
+`execute()` 中可直接调用参数化特征配方：键槽、环槽、阶梯孔、多边形腔、三角筋、恒导程凸棱/开槽轴、同轴方圆过渡管。
 
 在持久 CAD 会话中运行 build123d Python 代码。这是核心工具——所有建模都通过它完成。
 
@@ -270,7 +266,7 @@ abs、pla、petg、nylon。
 | `diff_step` | 比较两个 STEP/对象，返回特征变化（适配/孤立/新增），并附带匹配两侧的设计账本修订行（`revisions[]`） |
 | `edit_feature` | 用内容绑定 ID 改通孔直径，或以 `deepen_by` 加深 +Z 平底矩形贯通槽/台阶；提交前检查差异 |
 
-`execute()` 内的 `measure_feature` 可实测局部槽宽/深、平行壁厚及恒导程轴的导程、旋向和头数；声明与结果分别记录。有源模型可用 `execute_file` 改参重建。[实测、重建与 STEP 编辑示例](feature-generators.md#实测与重建)
+`execute()` 内的 `measure_feature` 可实测局部槽宽/深、平行壁厚及恒导程轴的导程、旋向和头数；声明与结果分别记录。有源模型可用 `execute_file` 改参重建。
 
 ## 6. 导入导出
 
