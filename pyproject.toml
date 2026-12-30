@@ -47,6 +47,16 @@ dependencies = [
     "scipy",
     "psutil>=5.9",
     "pillow",
+    # Drawing preprocessing pipeline: PDF high-res rendering and image enhancement.
+    # PyMuPDF (import name 'fitz') ships pre-built wheels for all platforms.
+    "PyMuPDF>=1.24",
+    # OpenCV headless (no GUI) for denoise, CLAHE, deskew, threshold.
+    "opencv-python-headless>=4.10",
+    # Drawing OCR channel: RapidOCR bundles its ONNX detection/recognition models
+    # (PP-OCR) and runs them on onnxruntime — no network access, no torch.
+    # Import name is 'rapidocr'.
+    "rapidocr>=3.10,<4",
+    "onnxruntime>=1.20",
 ]
 
 [project.optional-dependencies]

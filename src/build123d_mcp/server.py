@@ -931,6 +931,136 @@ def crop_drawing(
     return _crop(image_path, bbox_px, output_path, scale, autocontrast)
 
 
+# --- Drawing preprocessing pipeline (#image.md) --------------------------------- #
+# These tools form a preprocessing chain for mechanical drawings: render PDFs,
+# enhance raster images, check quality, detect regions and OCR printed text.
+# They sit alongside prepare_drawing / crop_drawing as read/evidence tools.
+
+
+@mcp.tool(annotations=_IDEMPOTENT)
+def render_pdf(
+    pdf_path: str,
+    dpi: int = 400,
+    pages: str = "",
+    output_dir: str = "pdf_pages",
+) -> str:
+    """Render PDF pages to high-resolution PNG using PyMuPDF. Auto-classifies each page
+    as vector (has text/vector objects), scanned (image-only), or mixed. Vector and mixed
+    pages also yield extracted text — a free OCR source for dimension labels. DPI presets:
+    150 (preview), 300 (OCR), 400 (drawing, default), 600 (detail). Max 1200. pages: '' = all,
+    '1' = first, '1,3,5' = specific, '2-4' = range. Returns per-page PNG paths, page types,
+    sizes, and text extraction status."""
+    from build123d_mcp.tools.pdf_renderer import render_pdf as _render
+
+    return _render(pdf_path, dpi, pages, output_dir)
+
+
+@mcp.tool(annotations=_IDEMPOTENT)
+def enhance_drawing(
+    image_path: str,
+    output_path: str = "",
+    operations: str = "denoise,clahe,sharpen",
+    deskew: bool = True,
+    denoise_method: str = "median",
+    clip_limit: float = 2.0,
+    denoise_strength: int = 5,
+    sharpen_amount: float = 0.5,
+    output_dir: str = "enhanced",
+    denoise_mode: str | None = None,
+) -> str:
+    """Enhance a raster drawing. Select comma-separated despeckle, flatten, denoise,
+    clahe, sharpen or threshold. Despeckle, flatten and auto filtering precede
+    optional confidence-gated deskew; remaining operations run left-to-right.
+    denoise_mode (auto/median/gaussian/nlm/none) overrides legacy denoise_method.
+    Returns applied operations, noise and skew diagnostics, and forward affine matrices."""
+    from build123d_mcp.tools.image_enhancer import enhance_drawing as _enhance
+
+    return _enhance(image_path, output_path, operations, deskew, denoise_method,
+                    clip_limit, denoise_strength, sharpen_amount, output_dir, denoise_mode)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def check_drawing_quality(
+    image_path: str,
+    min_dpi: int = 300,
+) -> str:
+    """Assess whether a raster drawing meets quality thresholds for OCR/CAD recognition.
+    Metrics: sharpness (Laplacian variance), effective DPI (estimated from pixel dimensions
+    vs standard paper sizes), contrast (mean/std/dynamic range), line continuity (connected-
+    component break rate). Returns verdict 'pass'/'warn'/'fail' with per-metric scores and
+    actionable recommendations. When verdict is warn/fail, downstream VLM/OCR should also
+    reference the original unenhanced image to avoid amplifying artifacts."""
+    from build123d_mcp.tools.quality_checker import check_drawing_quality as _check
+
+    return _check(image_path, min_dpi)
+
+
+@mcp.tool(annotations=_IDEMPOTENT)
+def preprocess_drawing(
+    input_path: str,
+    dpi: int = 400,
+    enhance: bool = True,
+    deskew: bool = True,
+    output_dir: str = "preprocessed",
+    regions: bool = True,
+    quality_check: bool = True,
+    profile: str = "legacy",
+    ocr: bool = True,
+) -> str:
+    """Run the full drawing preprocessing pipeline in one call. Auto-detects input type
+    (PDF or image), renders PDFs at the requested DPI, enhances raster images (denoise +
+    CLAHE + sharpen + deskew), checks quality, detects regions via prepare_drawing and
+    (ocr=True) recognises printed text per region with RapidOCR, writing page-pixel
+    boxes to manifest['ocr'] and a plain-text ocr_text.txt. Outputs a structured
+    directory: original/ (preserved copy), rendered/, enhanced/, regions/, ocr/
+    (annotated overview), plus manifest.json (all transforms + coordinate mappings)
+    and quality_report.json. Original file is never overwritten.
+    profile='adaptive' keeps source-color reading images and crops, separates analysis
+    images, and only runs AI when explicitly requested. Default 'legacy' retains old routing."""
+    from build123d_mcp.tools.preprocess_drawing import preprocess_drawing as _preprocess
+
+    return _preprocess(input_path, dpi, enhance, deskew, output_dir, regions,
+                       quality_check, profile, ocr)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def recognize_drawing_text(
+    image_path: str,
+    region_bbox: list[int] | None = None,
+    min_confidence: float = 0.5,
+    output_dir: str = "",
+) -> str:
+    """OCR printed text on a raster drawing (RapidOCR, bundled PP-OCR models, runs
+    offline). Returns raw strings only — dimension labels, title-block fields, notes —
+    each with confidence and [x0,y0,x1,y1] in source-image pixels; no semantic
+    parsing, low-confidence hits listed separately and never corrected. region_bbox:
+    optional [x0,y0,x1,y1] crop (e.g. a prepare_drawing region bbox) — small text is
+    far more reliable in crops than on a whole sheet. min_confidence: 0..1 keep
+    threshold. output_dir: optional directory for an annotated ocr_overview.png.
+    Printed dimensions remain authoritative; cross-check numbers against the crop."""
+    from build123d_mcp.tools.text_recognizer import recognize_drawing_text as _ocr
+
+    return _ocr(image_path, region_bbox, min_confidence, output_dir)
+
+
+@mcp.tool(annotations=_IDEMPOTENT)
+def compress_drawing(
+    input_path: str,
+    output_path: str = "",
+    mode: str = "lossless",
+    output_dir: str = "compressed",
+    target_size_kb: int = 0,
+) -> str:
+    """Compress a drawing PDF or PNG. Default: lossless (PDF structural optimisation,
+    PNG optimize=True, pixel-verified). When target_size_kb is set and lossless exceeds
+    the target, progressively tries lossy WebP then JPEG at decreasing quality until the
+    target is met. WebP is preferred for line-art preservation. The result reports the
+    format, quality level and lossy flag. Original is never overwritten."""
+    from build123d_mcp.tools.image_compressor import compress_drawing as _compress
+
+    return _compress(input_path, output_path, mode, output_dir, target_size_kb)
+
+
 @mcp.tool(annotations=_READ_ONLY)
 @_drawing_deprecation
 def view_axes(

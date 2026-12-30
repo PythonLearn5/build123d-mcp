@@ -45,6 +45,21 @@ def _merge_boxes(boxes: list[list[int]], gap_x: int, gap_y: int) -> list[list[in
     return merged
 
 
+def _parent_ids(boxes):
+    """用未加边距的检测框，避免裁剪留白制造虚假的包含关系。"""
+    parents = []
+    for box in boxes:
+        x0, y0, x1, y1 = box
+        candidates = [
+            ((r - l) * (b - t), i)
+            for i, (l, t, r, b) in enumerate(boxes, 1)
+            if l <= x0 and t <= y0 and r >= x1 and b >= y1
+            and (r - l) * (b - t) > (x1 - x0) * (y1 - y0)
+        ]
+        parents.append(min(candidates)[1] if candidates else None)
+    return parents
+
+
 def prepare_drawing(
     image_path: str,
     output_dir: str = "drawing_regions",
@@ -120,6 +135,7 @@ def prepare_drawing(
     overview = image.copy()
     draw = ImageDraw.Draw(overview)
     regions = []
+    parents = _parent_ids(boxes)
     for index, box in enumerate(boxes, 1):
         x0 = max(0, box[0] - padding)
         y0 = max(0, box[1] - padding)
@@ -127,12 +143,16 @@ def prepare_drawing(
         y1 = min(height, box[3] + padding)
         crop_path = out / f"region_{index:02d}.png"
         image.crop((x0, y0, x1, y1)).save(crop_path)
-        draw.rectangle((x0, y0, x1 - 1, y1 - 1), outline=(220, 0, 0), width=5)
+        parent = parents[index - 1]
+        color = (0, 92, 180) if parent else (220, 0, 0)
+        draw.rectangle((x0, y0, x1 - 1, y1 - 1), outline=color, width=5)
         draw.rectangle((x0, y0, min(x0 + 58, x1), min(y0 + 34, y1)), fill=(255, 255, 255))
-        draw.text((x0 + 6, y0 + 5), str(index), fill=(220, 0, 0))
+        draw.text((x0 + 6, y0 + 5), f"{parent}:{index}" if parent else str(index), fill=color)
         regions.append(
             {
                 "id": index,
+                "parent_id": parent,
+                "role": "detail" if parent else "primary",
                 "bbox_px": [x0, y0, x1, y1],
                 "size_px": [x1 - x0, y1 - y0],
                 "crop": str(crop_path),

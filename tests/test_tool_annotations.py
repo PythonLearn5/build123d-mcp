@@ -50,6 +50,10 @@ def test_read_only_query_tools_are_marked_read_only():
         "workflow_hints",
         "list_helpers",
         "health_check",
+        # Drawing preprocessing: quality assessment only reads metrics; OCR
+        # returns strings + boxes and writes nothing unless output_dir is given.
+        "check_drawing_quality",
+        "recognize_drawing_text",
     ):
         assert a[n].read_only_hint is True, n
 
@@ -71,7 +75,11 @@ def test_mutating_tools_are_not_read_only():
 def test_idempotent_mutations_are_flagged():
     a = _annotations()
     # resolve(label=) writes session.geometry_refs — mutating, but idempotent (overwrite).
-    for n in ("export", "bank_candidate", "save_snapshot", "restore_snapshot", "resolve"):
+    for n in ("export", "bank_candidate", "save_snapshot", "restore_snapshot", "resolve",
+              # Drawing preprocessing writes derived files, never session state,
+              # and re-running overwrites the same outputs.
+              "render_pdf", "enhance_drawing", "preprocess_drawing",
+              "compress_drawing"):
         assert a[n].read_only_hint is False and a[n].idempotent_hint is True, n
 
 
