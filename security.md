@@ -18,10 +18,10 @@ Before `exec()` is called, the code is parsed and the AST is walked. The check r
 
 - `import <module>` or `from <module> import ...` where the root module is not in the allowlist
 - Direct calls to `eval`, `exec`, `compile`, `open`, `__import__`, `breakpoint`, `input`
-- Direct calls to `getattr`, `vars`, `dir`, `hasattr` (prevent string-based dunder bypass)
+- Direct calls to `getattr`, `vars` (prevent string-based dunder bypass)
 - Any explicit access to a dunder attribute (name starts and ends with `__`)
 
-**Import allowlist:** `build123d`, `math`, `numpy`, `typing`, `collections`, `itertools`, `functools`, `copy`
+**Import allowlist:** `IMPORT_ALLOWLIST` in `src/build123d_mcp/security.py`: the CAD libraries plus a subset of the standard library (including `random`, `io`, `contextlib` and `inspect`). Operators can extend it with `--allow-imports`.
 
 This blocks common injection patterns before any code runs:
 - Shell access: `import os`, `import subprocess`
@@ -39,14 +39,14 @@ This blocks common injection patterns before any code runs:
 The exec namespace's `__builtins__` is replaced with a filtered copy:
 
 - `open`, `eval`, `exec`, `compile`, `breakpoint`, `input` are removed outright
-- `getattr`, `vars`, `dir`, `hasattr` are removed (mirrors the AST-level block; defence-in-depth)
+- `getattr`, `vars` are removed (mirrors the AST-level block; defence-in-depth)
 - `__import__` is replaced with an allowlisted wrapper that enforces the same import allowlist at the namespace level
 
 This provides a second layer independent of AST inspection. If the AST check were somehow bypassed (e.g. by a future code path that skips it), the namespace-level restrictions still fire at runtime.
 
 ### 3. Execution timeout
 
-Each `execute()` call runs in a daemon thread with a configurable wall-clock limit (default: 30 seconds). If the limit is exceeded, `ExecutionTimeout` is raised and the error is returned to the caller.
+Each `execute()` call has a wall-clock limit (default: 120 seconds; `--exec-timeout` or `BUILD123D_EXEC_TIMEOUT`). On Linux and macOS an alarm in the worker process interrupts the call and rolls the step back. If the worker does not respond in time, or on Windows, the server kills it, starts a new one and replays the earlier `execute()` steps. Either way the caller gets an `ExecutionTimeout` error.
 
 This prevents denial-of-service via infinite loops or expensive computations.
 
@@ -82,6 +82,21 @@ attr = '__cla' + 'ss__'
 
 In practice this residual path requires `getattr`, which is removed from builtins. A determined attacker who can reach a build123d function that internally calls `getattr` on user-controlled input would still have a path, but this is a substantially higher bar than direct traversal.
 
+### Allowlisted modules expose `os` and `open`
+
+Some allowlisted standard-library modules hold `os` or the real `open` as ordinary attributes, so user code can reach them without importing `os`, without dunder access and without `getattr`:
+
+```python
+# Not blocked: no import of os, no dunder, no getattr
+import random; random._os.system("id")
+import inspect; inspect.os.listdir("/")
+import inspect; inspect.importlib.import_module("socket")  # or any other module
+import contextlib; contextlib.os.environ
+import io; io.open("/etc/hostname").read()
+```
+
+The AST and builtin layers stop accidental use of `os` and `open`, not deliberate use. If the executed code may be adversarial (for example through prompt injection), rely on the container isolation described under "Recommendations for higher-security deployments".
+
 ### Build123d internals
 
 Once `from build123d import *` runs, build123d symbols are in the exec namespace. If any build123d function internally wraps a file or subprocess operation, it could be called from user code without triggering the import check.
@@ -94,13 +109,13 @@ No memory limit is enforced. User code can allocate unbounded memory:
 x = [0] * 10**10  # not blocked
 ```
 
-### Timeout thread continues
+### Session state after a timeout
 
-The daemon thread running exec'd code continues after a timeout. The namespace may be in a partially modified state. Callers should treat the session as dirty after a timeout and call `reset()` or `restore_snapshot()`.
+If the worker had to be killed, snapshots and geometry imported through other tools are lost, and replayed steps may give different results. The error message says how much was rebuilt.
 
-### Windows
+### In-process mode
 
-`signal.SIGALRM` is not available on Windows. The timeout uses a thread join, which works cross-platform but cannot forcibly terminate the runaway thread.
+With `--in-process` there is no worker to kill. The alarm still applies on the main thread on Linux and macOS, but there is no timeout on Windows.
 
 ---
 

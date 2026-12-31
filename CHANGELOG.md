@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.96
+
+### Fixed
+
+- The `execute` tool description said "open()/os stay blocked", but allowlisted modules
+  expose both as plain attributes (`random._os`, `inspect.os`, `contextlib.os`,
+  `io.open`). The description now says what is actually rejected, and `security.md`
+  points to the current import allowlist and documents this limitation (#526).
+- The live viewer docs no longer say sandboxed code cannot reach the viewer socket.
+  `security.md` also described an old timeout design and listed `dir` and `hasattr`
+  as blocked; both are corrected.
+
 ## v0.3.95
 
 ### Added
@@ -61,6 +73,12 @@
   names the two real exits: `export(path, "dxf", object_name=...)`, and `ExportDXF` inside
   `execute()` when named per-operation layers are required, with the warning that a relative
   path there resolves against the server's working directory, not the project's.
+- `locate_gate_defects()` reported non-manifold mesh edges inside thin sheets that
+  `validate()` passes. Its mesh weld tolerance grew with the part, so on a sheet
+  thinner than about 1e-5 of the diagonal it merged the top face with the bottom.
+  The same weld in `validate()`'s fast check failed a valid perforated foil with too
+  many triangles for the exact check. Both now weld at OCC's coincidence tolerance,
+  which also lets the locator find unsewn gaps the old weld closed (#462).
 
 ### Removed
 
