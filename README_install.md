@@ -29,7 +29,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 ```powershell
 git clone https://github.com/pzfreo/build123d-mcp.git
 cd build123d-mcp
-uv sync --extra http
+uv sync --all-groups --extra http
 ```
 
 `--extra http` 装的是 uvicorn，HTTP 模式必需；不加只能跑 stdio。
